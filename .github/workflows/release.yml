@@ -142,9 +142,15 @@ jobs:
           path: release-assets
           merge-multiple: true
 
+      - name: Collect release assets
+        run: |
+          mkdir -p flat-assets
+          find release-assets -type f \( -name "*.dmg" -o -name "*.rpm" -o -name "*.deb" -o -name "*.AppImage" \) -exec cp -v {} flat-assets/ \;
+          ls -lh flat-assets/
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           draft: false
           generate_release_notes: true
-          files: release-assets/*
+          files: flat-assets/*
