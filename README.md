@@ -70,3 +70,20 @@ npm run build
 # Run Rust backend unit tests
 cd src-tauri && cargo test
 ```
+
+## Automated Installers (GitHub Actions)
+
+The workflow in [`.github/workflows/release.yml`](.github/workflows/release.yml) builds native installers for both platforms:
+
+- **macOS (Apple Silicon + Intel):** Universal `.dmg`
+- **Linux (x86_64):** `.rpm` (Fedora), `.deb` (Ubuntu/Debian), and `.AppImage`
+
+Trigger it either:
+1. **Automatically via a version tag** (creates a GitHub Release with all installers attached):
+   ```bash
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+2. **Manually** via **GitHub → Actions → Build & Release Installers → Run workflow** (download installers from the workflow artifacts).
+
+> **macOS note (unsigned build):** On first launch of an unsigned `.dmg`, macOS Gatekeeper may warn about an unidentified developer. Run `xattr -cr /Applications/MarkVault.app` once (or right-click → Open).
