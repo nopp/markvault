@@ -75,7 +75,7 @@ export function FileTree({
             <div
               className={`group flex items-center gap-1.5 rounded-md py-1 pr-1.5 text-[13px] transition ${
                 isActive
-                  ? "bg-violet-500/20 text-zinc-100"
+                  ? "bg-orange-500/20 text-zinc-100"
                   : "text-zinc-300 hover:bg-white/[0.05] hover:text-zinc-100"
               }`}
               style={{ paddingLeft: `${8 + depth * 14}px` }}
@@ -92,7 +92,7 @@ export function FileTree({
                     <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
                   )}
                   {isExpanded ? (
-                    <FolderOpen className="h-3.5 w-3.5 shrink-0 text-violet-400/80" />
+                    <FolderOpen className="h-3.5 w-3.5 shrink-0 text-orange-400/80" />
                   ) : (
                     <Folder className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
                   )}
@@ -107,7 +107,7 @@ export function FileTree({
                         if (e.key === "Enter") void submitRename(node);
                         if (e.key === "Escape") setRenamingPath(null);
                       }}
-                      className="w-full rounded bg-[#111114] px-1.5 py-0.5 text-xs text-zinc-100 outline-none ring-1 ring-violet-500"
+                      className="w-full rounded bg-[#111114] px-1.5 py-0.5 text-xs text-zinc-100 outline-none ring-1 ring-orange-500"
                     />
                   ) : (
                     <span className="truncate font-medium">{node.name}</span>
@@ -124,7 +124,7 @@ export function FileTree({
                       isConflicted
                         ? "text-amber-400"
                         : isActive
-                          ? "text-violet-400"
+                          ? "text-orange-400"
                           : "text-zinc-500"
                     }`}
                   />
@@ -139,7 +139,7 @@ export function FileTree({
                         if (e.key === "Enter") void submitRename(node);
                         if (e.key === "Escape") setRenamingPath(null);
                       }}
-                      className="w-full rounded bg-[#111114] px-1.5 py-0.5 text-xs text-zinc-100 outline-none ring-1 ring-violet-500"
+                      className="w-full rounded bg-[#111114] px-1.5 py-0.5 text-xs text-zinc-100 outline-none ring-1 ring-orange-500"
                     />
                   ) : (
                     <span
@@ -151,7 +151,7 @@ export function FileTree({
                   )}
                   {isDirty && (
                     <span
-                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-violet-400"
+                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-400"
                       title="Unsaved changes"
                     />
                   )}

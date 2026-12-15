@@ -66,7 +66,7 @@ export function SearchPanel({
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       <div className="border-b border-[#25252b] p-2.5">
-        <div className="flex items-center gap-1.5 rounded-lg border border-[#32323a] bg-[#111114] px-2 py-1.5 focus-within:border-violet-500">
+        <div className="flex items-center gap-1.5 rounded-lg border border-[#32323a] bg-[#111114] px-2 py-1.5 focus-within:border-orange-500">
           <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
           <input
             ref={inputRef}
@@ -91,7 +91,7 @@ export function SearchPanel({
             title="Match case"
             className={`cursor-pointer rounded p-0.5 transition ${
               caseSensitive
-                ? "bg-violet-600/30 text-violet-300"
+                ? "bg-orange-600/30 text-orange-300"
                 : "text-zinc-500 hover:text-zinc-200"
             }`}
           >
@@ -118,7 +118,7 @@ export function SearchPanel({
         {Array.from(grouped.entries()).map(([path, fileMatches]) => (
           <div key={path} className="mb-3">
             <div className="mb-1 flex items-center gap-1.5 px-1 text-xs font-medium text-zinc-300">
-              <FileText className="h-3 w-3 shrink-0 text-violet-400" />
+              <FileText className="h-3 w-3 shrink-0 text-orange-400" />
               <span className="truncate" title={path}>
                 {stripMarkdownExt(fileMatches[0].name)}
               </span>
@@ -137,14 +137,14 @@ export function SearchPanel({
                     key={`${m.path}:${m.lineNumber}:${idx}`}
                     type="button"
                     onClick={() => onOpenMatch(m.path, m.lineNumber)}
-                    className="block w-full cursor-pointer rounded-md bg-white/[0.02] px-2 py-1.5 text-left text-[11.5px] leading-snug text-zinc-400 transition hover:bg-violet-500/15 hover:text-zinc-200"
+                    className="block w-full cursor-pointer rounded-md bg-white/[0.02] px-2 py-1.5 text-left text-[11.5px] leading-snug text-zinc-400 transition hover:bg-orange-500/15 hover:text-zinc-200"
                   >
                     <span className="mr-1.5 font-mono text-[10px] text-zinc-600">
                       :{m.lineNumber}
                     </span>
                     <span className="break-all">
                       {before}
-                      <mark className="rounded bg-violet-500/35 px-0.5 text-violet-100">
+                      <mark className="rounded bg-orange-500/35 px-0.5 text-orange-100">
                         {hit}
                       </mark>
                       {after}

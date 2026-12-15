@@ -150,7 +150,7 @@ export function GitModal({
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#2c2c34] px-5 py-3.5">
           <div className="flex items-center gap-2">
-            <GitBranch className="h-4 w-4 text-violet-400" />
+            <GitBranch className="h-4 w-4 text-orange-400" />
             <h2 className="text-sm font-semibold text-zinc-100">Git Sync</h2>
             {git?.isRepo && (
               <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
@@ -196,7 +196,7 @@ export function GitModal({
                   value={remoteInput}
                   onChange={(e) => setRemoteInput(e.target.value)}
                   placeholder="git@github.com:your-user/my-notes-vault.git"
-                  className="w-full rounded-lg border border-[#34343d] bg-[#141418] px-3 py-2 font-mono text-xs text-zinc-100 outline-none focus:border-violet-500"
+                  className="w-full rounded-lg border border-[#34343d] bg-[#141418] px-3 py-2 font-mono text-xs text-zinc-100 outline-none focus:border-orange-500"
                 />
               </div>
 
@@ -204,7 +204,7 @@ export function GitModal({
                 type="button"
                 disabled={busyAction}
                 onClick={() => void handleInit()}
-                className="flex cursor-pointer items-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-violet-500 disabled:opacity-50"
+                className="flex cursor-pointer items-center gap-2 rounded-lg bg-orange-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-orange-500 disabled:opacity-50"
               >
                 <GitBranch className="h-3.5 w-3.5" />
                 Initialize Git Repository
@@ -289,13 +289,13 @@ export function GitModal({
                     value={commitMsg}
                     onChange={(e) => setCommitMsg(e.target.value)}
                     placeholder="Optional commit message (default: vault sync timestamp)"
-                    className="min-w-0 flex-1 rounded-lg border border-[#32323a] bg-[#121216] px-3 py-1.5 text-xs text-zinc-100 outline-none focus:border-violet-500"
+                    className="min-w-0 flex-1 rounded-lg border border-[#32323a] bg-[#121216] px-3 py-1.5 text-xs text-zinc-100 outline-none focus:border-orange-500"
                   />
                   <button
                     type="button"
                     disabled={syncing || hasConflicts}
                     onClick={() => void handleSyncClick()}
-                    className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-violet-600 px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-violet-500 disabled:opacity-50"
+                    className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-orange-600 px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-orange-500 disabled:opacity-50"
                   >
                     <RefreshCw
                       className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`}
@@ -335,7 +335,7 @@ export function GitModal({
                     value={remoteInput}
                     onChange={(e) => setRemoteInput(e.target.value)}
                     placeholder="git@github.com:user/vault.git"
-                    className="min-w-0 flex-1 rounded-lg border border-[#32323a] bg-[#141418] px-3 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-violet-500"
+                    className="min-w-0 flex-1 rounded-lg border border-[#32323a] bg-[#141418] px-3 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-orange-500"
                   />
                   <button
                     type="button"
@@ -351,7 +351,7 @@ export function GitModal({
               {/* Auto-Sync Settings */}
               <div className="space-y-2.5 rounded-lg border border-[#2c2c34] bg-[#18181d] p-3.5">
                 <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-200">
-                  <Clock className="h-3.5 w-3.5 text-violet-400" />
+                  <Clock className="h-3.5 w-3.5 text-orange-400" />
                   Automatic Sync
                 </div>
 
@@ -366,7 +366,7 @@ export function GitModal({
                         autoSyncEnabled: e.target.checked,
                       })
                     }
-                    className="accent-violet-500"
+                    className="accent-orange-500"
                   />
                 </label>
 
@@ -403,7 +403,7 @@ export function GitModal({
                         syncOnOpen: e.target.checked,
                       })
                     }
-                    className="accent-violet-500"
+                    className="accent-orange-500"
                   />
                 </label>
               </div>
@@ -443,7 +443,7 @@ export function GitModal({
                         key={c.hash}
                         className="flex items-center gap-2 text-[11.5px]"
                       >
-                        <span className="font-mono text-violet-400">
+                        <span className="font-mono text-orange-400">
                           {c.hash}
                         </span>
                         <span className="min-w-0 flex-1 truncate text-zinc-300">

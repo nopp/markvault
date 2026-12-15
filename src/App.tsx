@@ -654,7 +654,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={handleQuickNewNote}
-                    className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-violet-600/20 px-3 py-1.5 text-xs font-medium text-violet-300 ring-1 ring-violet-500/30 hover:bg-violet-600/30"
+                    className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-orange-600/20 px-3 py-1.5 text-xs font-medium text-orange-300 ring-1 ring-orange-500/30 hover:bg-orange-600/30"
                   >
                     <FilePlus className="h-3.5 w-3.5" />
                     New Note (Ctrl/Cmd+N)

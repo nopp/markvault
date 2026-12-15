@@ -8,8 +8,8 @@
   --mv-border: #2e2e34;
   --mv-text: #dcddde;
   --mv-text-muted: #8e9299;
-  --mv-accent: #8b5cf6;
-  --mv-accent-soft: rgba(139, 92, 246, 0.16);
+  --mv-accent: #f97316;
+  --mv-accent-soft: rgba(249, 115, 22, 0.16);
 }
 
 html,
@@ -65,12 +65,12 @@ body,
 }
 
 .mv-editor-host .cm-content {
-  caret-color: #a78bfa;
+  caret-color: #fb923c;
 }
 
 .mv-editor-host .cm-cursor,
 .mv-editor-host .cm-dropCursor {
-  border-left-color: #a78bfa;
+  border-left-color: #fb923c;
   border-left-width: 2px;
 }
 
@@ -81,7 +81,7 @@ body,
 
 .mv-editor-host .cm-selectionBackground,
 .mv-editor-host ::selection {
-  background-color: rgba(139, 92, 246, 0.34) !important;
+  background-color: rgba(249, 115, 22, 0.32) !important;
 }
 
 /* Live Preview Markdown Classes */
@@ -127,7 +127,7 @@ body,
   font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.88em;
   background: rgba(255, 255, 255, 0.07);
-  color: #c4b5fd;
+  color: #fdba74;
   padding: 1px 5px;
   border-radius: 4px;
 }
@@ -138,21 +138,21 @@ body,
   color: #d1d5db;
 }
 .cm-mv-quote-line {
-  border-left: 3px solid #7c5cff;
+  border-left: 3px solid #ea580c;
   padding-left: 14px !important;
   color: #b4b7be;
   font-style: italic;
 }
 .cm-mv-wikilink {
-  color: #a78bfa;
+  color: #fb923c;
   text-decoration: underline;
-  text-decoration-color: rgba(167, 139, 250, 0.45);
+  text-decoration-color: rgba(251, 146, 60, 0.45);
   text-underline-offset: 3px;
   cursor: pointer;
 }
 .cm-mv-wikilink:hover {
-  color: #c4b5fd;
-  text-decoration-color: #c4b5fd;
+  color: #fdba74;
+  text-decoration-color: #fdba74;
 }
 .cm-mv-link {
   color: #7dd3fc;
@@ -179,8 +179,8 @@ body,
   background: transparent;
 }
 .cm-mv-checkbox:checked {
-  background: #7c5cff;
-  border-color: #7c5cff;
+  background: #ea580c;
+  border-color: #ea580c;
 }
 .cm-mv-checkbox:checked::after {
   content: "";
@@ -211,7 +211,7 @@ body,
   color: #dcddde !important;
 }
 .cm-tooltip-autocomplete > ul > li[aria-selected] {
-  background: rgba(139, 92, 246, 0.28) !important;
+  background: rgba(249, 115, 22, 0.28) !important;
   color: #ffffff !important;
 }
 
@@ -263,18 +263,18 @@ body,
   margin: 0.25rem 0;
 }
 .mv-prose blockquote {
-  border-left: 3px solid #7c5cff;
+  border-left: 3px solid #ea580c;
   margin: 1rem 0;
   padding: 0.25rem 0 0.25rem 1rem;
   color: #b4b7be;
-  background: rgba(124, 92, 255, 0.06);
+  background: rgba(234, 88, 12, 0.07);
   border-radius: 0 6px 6px 0;
 }
 .mv-prose code {
   font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.875em;
   background: rgba(255, 255, 255, 0.08);
-  color: #c4b5fd;
+  color: #fdba74;
   padding: 2px 5px;
   border-radius: 4px;
 }
@@ -318,14 +318,14 @@ body,
   text-underline-offset: 3px;
 }
 .mv-prose a.mv-wikilink {
-  color: #a78bfa;
-  text-decoration-color: rgba(167, 139, 250, 0.45);
+  color: #fb923c;
+  text-decoration-color: rgba(251, 146, 60, 0.45);
 }
 .mv-prose a.mv-wikilink:hover {
-  color: #c4b5fd;
-  text-decoration-color: #c4b5fd;
+  color: #fdba74;
+  text-decoration-color: #fdba74;
 }
 .mv-prose input[type="checkbox"] {
-  accent-color: #7c5cff;
+  accent-color: #ea580c;
   margin-right: 6px;
 }

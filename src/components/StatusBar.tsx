@@ -55,7 +55,7 @@ export function StatusBar({
           {hasConflict ? (
             <AlertTriangle className="h-3 w-3 text-amber-400" />
           ) : (
-            <GitBranch className="h-3 w-3 text-violet-400" />
+            <GitBranch className="h-3 w-3 text-orange-400" />
           )}
           <span>
             {!git
@@ -68,7 +68,7 @@ export function StatusBar({
           </span>
 
           {git?.isRepo && dirtyCount > 0 && !hasConflict && (
-            <span className="rounded bg-violet-500/25 px-1 text-[10px] text-violet-200">
+            <span className="rounded bg-orange-500/25 px-1 text-[10px] text-orange-200">
               {dirtyCount}
             </span>
           )}
@@ -92,7 +92,7 @@ export function StatusBar({
             className="flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-zinc-300 transition hover:bg-white/10 disabled:opacity-50"
           >
             <RefreshCw
-              className={`h-3 w-3 ${syncing ? "animate-spin text-violet-400" : ""}`}
+              className={`h-3 w-3 ${syncing ? "animate-spin text-orange-400" : ""}`}
             />
             <span>{syncing ? "Syncing..." : "Sync"}</span>
           </button>

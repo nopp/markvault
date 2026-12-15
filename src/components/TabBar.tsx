@@ -34,7 +34,7 @@ export function TabBar({
               onClick={() => onSelectTab(tab.path)}
               className={`group flex max-w-[200px] shrink-0 cursor-pointer items-center gap-2 rounded-t-md border-b-2 px-3 py-1.5 text-xs transition ${
                 isActive
-                  ? "border-violet-500 bg-[#1e1e1e] text-zinc-100"
+                  ? "border-orange-500 bg-[#1e1e1e] text-zinc-100"
                   : "border-transparent text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200"
               }`}
               title={tab.path}
@@ -42,7 +42,7 @@ export function TabBar({
               <span className="truncate">{stripMarkdownExt(tab.name)}</span>
               {isDirty && (
                 <span
-                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-violet-400"
+                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-400"
                   title="Unsaved"
                 />
               )}
@@ -82,7 +82,7 @@ export function TabBar({
             onClick={() => onChangeMode("live")}
             className={`flex cursor-pointer items-center gap-1 rounded px-2 py-1 transition ${
               mode === "live"
-                ? "bg-violet-600/30 text-violet-200"
+                ? "bg-orange-600/30 text-orange-200"
                 : "text-zinc-400 hover:text-zinc-200"
             }`}
           >
@@ -94,7 +94,7 @@ export function TabBar({
             onClick={() => onChangeMode("source")}
             className={`flex cursor-pointer items-center gap-1 rounded px-2 py-1 transition ${
               mode === "source"
-                ? "bg-violet-600/30 text-violet-200"
+                ? "bg-orange-600/30 text-orange-200"
                 : "text-zinc-400 hover:text-zinc-200"
             }`}
           >
@@ -106,7 +106,7 @@ export function TabBar({
             onClick={() => onChangeMode("reading")}
             className={`flex cursor-pointer items-center gap-1 rounded px-2 py-1 transition ${
               mode === "reading"
-                ? "bg-violet-600/30 text-violet-200"
+                ? "bg-orange-600/30 text-orange-200"
                 : "text-zinc-400 hover:text-zinc-200"
             }`}
           >

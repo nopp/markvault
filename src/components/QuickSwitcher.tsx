@@ -88,7 +88,7 @@ export function QuickSwitcher({
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2.5 border-b border-[#2c2c34] px-4 py-3">
-          <Search className="h-4 w-4 text-violet-400" />
+          <Search className="h-4 w-4 text-orange-400" />
           <input
             ref={inputRef}
             value={query}
@@ -133,12 +133,12 @@ export function QuickSwitcher({
                     onClick={() => activate(idx)}
                     className={`flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition ${
                       selected
-                        ? "bg-violet-600/25 text-white"
+                        ? "bg-orange-600/25 text-white"
                         : "text-zinc-300 hover:bg-white/5"
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2">
-                      <FileText className="h-3.5 w-3.5 shrink-0 text-violet-400" />
+                      <FileText className="h-3.5 w-3.5 shrink-0 text-orange-400" />
                       <span className="truncate font-medium">
                         {item.note.basename}
                       </span>
@@ -160,7 +160,7 @@ export function QuickSwitcher({
                   onClick={() => activate(idx)}
                   className={`flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition ${
                     selected
-                      ? "bg-violet-600/25 text-white"
+                      ? "bg-orange-600/25 text-white"
                       : "text-zinc-300 hover:bg-white/5"
                   }`}
                 >

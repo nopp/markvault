@@ -102,7 +102,7 @@ export function Sidebar({
           title={`Switch vault (${vaultPath})`}
           className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-left transition hover:bg-white/[0.06]"
         >
-          <FolderOpen className="h-4 w-4 shrink-0 text-violet-400" />
+          <FolderOpen className="h-4 w-4 shrink-0 text-orange-400" />
           <span className="truncate text-sm font-semibold text-zinc-100">
             {vaultName}
           </span>
@@ -171,7 +171,7 @@ export function Sidebar({
 
           {/* Inline creation box */}
           {creatingMode && (
-            <div className="mx-2 mb-2 rounded-lg border border-violet-500/50 bg-[#1e1e23] p-2">
+            <div className="mx-2 mb-2 rounded-lg border border-orange-500/50 bg-[#1e1e23] p-2">
               <div className="mb-1 text-[11px] text-zinc-400">
                 {creatingMode.kind === "note" ? "New note" : "New folder"}
                 {creatingMode.prefix ? ` in ${creatingMode.prefix}/` : ""}
@@ -188,7 +188,7 @@ export function Sidebar({
                 placeholder={
                   creatingMode.kind === "note" ? "My Note.md" : "Folder Name"
                 }
-                className="w-full rounded bg-[#121215] px-2 py-1 text-xs text-zinc-100 outline-none ring-1 ring-zinc-700 focus:ring-violet-500"
+                className="w-full rounded bg-[#121215] px-2 py-1 text-xs text-zinc-100 outline-none ring-1 ring-zinc-700 focus:ring-orange-500"
               />
             </div>
           )}
@@ -201,7 +201,7 @@ export function Sidebar({
                 <button
                   type="button"
                   onClick={() => startCreate("note")}
-                  className="cursor-pointer text-violet-400 underline"
+                  className="cursor-pointer text-orange-400 underline"
                 >
                   New Note
                 </button>{" "}
