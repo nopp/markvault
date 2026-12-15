@@ -1,7 +1,7 @@
 [package]
 name = "markvault"
 version = "0.1.2"
-description = "Obsidian-style Markdown notes app with native Git sync"
+description = "A fast, local-first Markdown notes app with native Git sync"
 authors = ["MarkVault"]
 edition = "2021"
 

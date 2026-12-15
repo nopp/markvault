@@ -4,7 +4,7 @@
   <h1>MarkVault</h1>
 
   <p>
-    <strong>An Obsidian-style Markdown notes app with native Git sync</strong><br />
+    <strong>A fast, local-first Markdown notes app with native Git sync</strong><br />
     Built with Tauri v2 (Rust), React, Tailwind CSS, and CodeMirror 6 — fast, lightweight, and 100% under your control.
   </p>
 

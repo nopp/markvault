@@ -16,7 +16,7 @@ export function isTauriRuntime(): boolean {
 const demoFiles: Record<string, string> = {
   "Welcome.md": `# Welcome to MarkVault
 
-MarkVault is your own **Obsidian-style** Markdown notes app built with **Tauri + Rust + CodeMirror 6**, synced directly via **Git**.
+MarkVault is a fast, local-first Markdown notes app built with **Tauri + Rust + CodeMirror 6**, synced directly via **Git**.
 
 ## Features
 - [x] **Live Preview** (move cursor onto a line to edit raw Markdown, press \`Ctrl/Cmd+E\` to switch modes)

@@ -36,7 +36,7 @@ interface EditorProps {
   onOpenWikilink: (target: string) => void;
 }
 
-const obsidianHighlight = HighlightStyle.define([
+const markvaultHighlight = HighlightStyle.define([
   { tag: tags.heading1, color: "#f4f4f6", fontWeight: "700" },
   { tag: tags.heading2, color: "#ececf0", fontWeight: "700" },
   { tag: tags.heading3, color: "#e4e4e9", fontWeight: "600" },
@@ -572,7 +572,7 @@ export function Editor({
         highlightSelectionMatches(),
         EditorView.lineWrapping,
         markdown({ base: markdownLanguage, codeLanguages: languages }),
-        syntaxHighlighting(obsidianHighlight),
+        syntaxHighlighting(markvaultHighlight),
         autocompletion({
           override: [wikilinkCompletion],
           activateOnTyping: true,
