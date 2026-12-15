@@ -2,7 +2,9 @@
 name = "markvault"
 version = "0.1.2"
 description = "A fast, local-first Markdown notes app with native Git sync"
-authors = ["MarkVault"]
+authors = ["Carlos Augusto Malucelli"]
+license = "PolyForm-Noncommercial-1.0.0"
+repository = "https://github.com/nopp/markvault"
 edition = "2021"
 
 [lib]

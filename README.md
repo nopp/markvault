@@ -13,6 +13,7 @@
     <img src="https://img.shields.io/badge/Linux-.rpm%20%7C%20.deb%20%7C%20.AppImage-f97316?style=flat-square&logo=linux&logoColor=white" alt="Linux" />
     <img src="https://img.shields.io/badge/Tauri-v2-fb923c?style=flat-square&logo=tauri&logoColor=white" alt="Tauri v2" />
     <img src="https://img.shields.io/badge/Sync-Native%20Git-26262b?style=flat-square&logo=git&logoColor=f97316" alt="Git Sync" />
+    <img src="https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-ea580c?style=flat-square" alt="PolyForm Noncommercial 1.0.0" />
   </p>
 </div>
 
@@ -98,3 +99,15 @@ git tag v0.1.2
 git push origin v0.1.2
 ```
 You can also trigger a build manually via **GitHub → Actions → Build & Release Installers → Run workflow**.
+
+## License
+
+MarkVault is licensed under the **[PolyForm Noncommercial License 1.0.0](LICENSE)**.
+
+- You may use, modify, and redistribute MarkVault freely for **personal and noncommercial purposes**.
+- **Attribution is required:** any distribution or derivative must preserve the license and the required notice below.
+- **Commercial use and selling are prohibited** without separate permission from the author.
+
+```text
+Required Notice: Copyright (c) 2026 Carlos Augusto Malucelli — MarkVault (https://github.com/nopp/markvault)
+```
