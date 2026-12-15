@@ -24,6 +24,7 @@ import {
   gitRecentCommits,
   gitSetRemote,
 } from "../lib/api";
+import { SYNC_INTERVAL_OPTIONS } from "./SettingsModal";
 
 interface GitModalProps {
   open: boolean;
@@ -371,25 +372,34 @@ export function GitModal({
                 </label>
 
                 {settings.autoSyncEnabled && (
-                  <label className="flex items-center justify-between text-xs text-zinc-400">
-                    <span>Sync interval (minutes)</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={120}
-                      value={settings.autoSyncIntervalMinutes}
-                      onChange={(e) =>
-                        onUpdateSettings({
-                          ...settings,
-                          autoSyncIntervalMinutes: Math.max(
-                            1,
-                            Number(e.target.value) || 5,
-                          ),
-                        })
-                      }
-                      className="w-20 rounded border border-[#34343d] bg-[#121216] px-2 py-1 text-right text-xs text-zinc-100"
-                    />
-                  </label>
+                  <div className="space-y-1.5">
+                    <div className="text-xs text-zinc-400">Sync interval</div>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {SYNC_INTERVAL_OPTIONS.map((opt) => {
+                        const active =
+                          settings.autoSyncIntervalMinutes === opt.minutes;
+                        return (
+                          <button
+                            key={opt.minutes}
+                            type="button"
+                            onClick={() =>
+                              onUpdateSettings({
+                                ...settings,
+                                autoSyncIntervalMinutes: opt.minutes,
+                              })
+                            }
+                            className={`cursor-pointer rounded-md border px-2 py-1 text-xs font-medium transition ${
+                              active
+                                ? "border-orange-500 bg-orange-600/25 text-orange-200"
+                                : "border-[#32323a] bg-[#121216] text-zinc-400 hover:text-zinc-200"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 )}
 
                 <label className="flex cursor-pointer items-center justify-between text-xs text-zinc-300">

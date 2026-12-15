@@ -65,8 +65,50 @@ export interface OpenTab {
   savedContent: string;
 }
 
+export type SyncIntervalMinutes = 5 | 15 | 30 | 60;
+
 export interface VaultSettings {
   autoSyncEnabled: boolean;
-  autoSyncIntervalMinutes: number;
+  autoSyncIntervalMinutes: SyncIntervalMinutes;
   syncOnOpen: boolean;
+}
+
+export interface LockStatus {
+  enabled: boolean;
+  autoLockMinutes: number;
+}
+
+export interface BackupResult {
+  path: string;
+  fileCount: number;
+  bytes: number;
+  encrypted: boolean;
+}
+
+export interface BackupInspection {
+  path: string;
+  encrypted: boolean;
+  format: "mvbackup" | "zip" | string;
+  sizeBytes: number;
+  fileCount: number | null;
+}
+
+export interface RestoreResult {
+  destPath: string;
+  fileCount: number;
+  encrypted: boolean;
+}
+
+export interface SecretNote {
+  id: string;
+  title: string;
+  content: string;
+  updatedAt: string;
+}
+
+export interface BacklinkMatch {
+  path: string;
+  name: string;
+  lineNumber: number;
+  lineText: string;
 }

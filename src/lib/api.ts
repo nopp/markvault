@@ -1,11 +1,17 @@
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import type {
+  BacklinkMatch,
+  BackupInspection,
+  BackupResult,
   FileNode,
   GitCommitInfo,
   GitStatus,
   GitSyncResult,
+  LockStatus,
+  RestoreResult,
   SearchMatch,
+  SecretNote,
 } from "../types";
 
 export function isTauriRuntime(): boolean {
@@ -284,4 +290,215 @@ export async function gitRecentCommits(
     return [{ hash: "a1b2c3d", date: "just now", message: "vault sync: demo" }];
   }
   return invoke<GitCommitInfo[]>("git_recent_commits", { vaultPath, limit });
+}
+
+// --- App Lock / Security ---
+
+export async function getLockStatus(): Promise<LockStatus> {
+  if (!isTauriRuntime()) {
+    return { enabled: false, autoLockMinutes: 0 };
+  }
+  return invoke<LockStatus>("get_lock_status");
+}
+
+export async function setAppPassword(
+  newPassword: string,
+  currentPassword?: string,
+  autoLockMinutes?: number,
+): Promise<LockStatus> {
+  if (!isTauriRuntime()) {
+    return { enabled: true, autoLockMinutes: autoLockMinutes ?? 0 };
+  }
+  return invoke<LockStatus>("set_app_password", {
+    currentPassword: currentPassword ?? null,
+    newPassword,
+    autoLockMinutes: autoLockMinutes ?? null,
+  });
+}
+
+export async function verifyAppPassword(password: string): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    return true;
+  }
+  return invoke<boolean>("verify_app_password", { password });
+}
+
+export async function disableAppPassword(
+  currentPassword: string,
+): Promise<LockStatus> {
+  if (!isTauriRuntime()) {
+    return { enabled: false, autoLockMinutes: 0 };
+  }
+  return invoke<LockStatus>("disable_app_password", { currentPassword });
+}
+
+export async function setAutoLockMinutes(minutes: number): Promise<LockStatus> {
+  if (!isTauriRuntime()) {
+    return { enabled: true, autoLockMinutes: minutes };
+  }
+  return invoke<LockStatus>("set_auto_lock_minutes", { minutes });
+}
+
+// --- Backup & Restore ---
+
+export async function pickBackupSavePath(
+  defaultFileName: string,
+  encrypted: boolean,
+): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    return `/tmp/${defaultFileName}`;
+  }
+  const selected = await save({
+    title: "Save MarkVault Backup",
+    defaultPath: defaultFileName,
+    filters: encrypted
+      ? [{ name: "Encrypted MarkVault Backup", extensions: ["mvbackup"] }]
+      : [{ name: "ZIP Archive", extensions: ["zip"] }],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+export async function pickBackupOpenPath(): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  const selected = await open({
+    directory: false,
+    multiple: false,
+    title: "Select Backup File to Restore",
+    filters: [
+      { name: "MarkVault Backups", extensions: ["mvbackup", "zip"] },
+    ],
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
+export async function backupVault(
+  vaultPath: string,
+  destPath: string,
+  password?: string,
+  includeGit = false,
+): Promise<BackupResult> {
+  if (!isTauriRuntime()) {
+    return {
+      path: destPath,
+      fileCount: Object.keys(demoFiles).length,
+      bytes: 1024,
+      encrypted: Boolean(password),
+    };
+  }
+  return invoke<BackupResult>("backup_vault", {
+    vaultPath,
+    destPath,
+    password: password ?? null,
+    includeGit,
+  });
+}
+
+export async function inspectBackup(
+  backupPath: string,
+): Promise<BackupInspection> {
+  return invoke<BackupInspection>("inspect_backup", { backupPath });
+}
+
+export async function restoreVault(
+  backupPath: string,
+  destVaultPath: string,
+  password?: string,
+): Promise<RestoreResult> {
+  return invoke<RestoreResult>("restore_vault", {
+    backupPath,
+    destVaultPath,
+    password: password ?? null,
+  });
+}
+
+// --- Backlinks ---
+
+export async function findBacklinks(
+  vaultPath: string,
+  targetRelPath: string,
+): Promise<BacklinkMatch[]> {
+  if (!isTauriRuntime()) {
+    const base = targetRelPath.replace(/\.(md|markdown|txt)$/i, "").toLowerCase();
+    const stem = base.split("/").pop() ?? base;
+    const matches: BacklinkMatch[] = [];
+    for (const [path, content] of Object.entries(demoFiles)) {
+      if (path.toLowerCase() === targetRelPath.toLowerCase()) continue;
+      const name = path.split("/").pop() ?? path;
+      content.split("\n").forEach((line, idx) => {
+        const lower = line.toLowerCase();
+        if (lower.includes(`[[${stem}`) || lower.includes(`[[${base}`)) {
+          matches.push({
+            path,
+            name,
+            lineNumber: idx + 1,
+            lineText: line.trim(),
+          });
+        }
+      });
+    }
+    return matches;
+  }
+  return invoke<BacklinkMatch[]>("find_backlinks", {
+    vaultPath,
+    targetRelPath,
+  });
+}
+
+// --- Hidden Encrypted Secret Notes ---
+
+let demoSecretNotes: SecretNote[] | null = null;
+let demoSecretPassword: string | null = null;
+
+export async function hasSecretVault(vaultPath: string): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    return demoSecretNotes !== null;
+  }
+  return invoke<boolean>("has_secret_vault", { vaultPath });
+}
+
+export async function unlockSecretNotes(
+  vaultPath: string,
+  password: string,
+): Promise<SecretNote[]> {
+  if (!isTauriRuntime()) {
+    if (demoSecretPassword !== password || !demoSecretNotes) {
+      throw new Error("Incorrect password for hidden notes.");
+    }
+    return demoSecretNotes;
+  }
+  return invoke<SecretNote[]>("unlock_secret_notes", { vaultPath, password });
+}
+
+export async function saveSecretNotes(
+  vaultPath: string,
+  password: string,
+  notes: SecretNote[],
+): Promise<void> {
+  if (!isTauriRuntime()) {
+    demoSecretPassword = password;
+    demoSecretNotes = notes;
+    return;
+  }
+  return invoke<void>("save_secret_notes", { vaultPath, password, notes });
+}
+
+export async function changeSecretVaultPassword(
+  vaultPath: string,
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> {
+  if (!isTauriRuntime()) {
+    if (demoSecretPassword !== currentPassword) {
+      throw new Error("Incorrect password for hidden notes.");
+    }
+    demoSecretPassword = newPassword;
+    return;
+  }
+  return invoke<void>("change_secret_vault_password", {
+    vaultPath,
+    currentPassword,
+    newPassword,
+  });
 }

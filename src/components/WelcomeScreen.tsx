@@ -1,14 +1,18 @@
-import { FolderOpen, GitBranch } from "lucide-react";
+import { FolderOpen, GitBranch, Settings, Upload } from "lucide-react";
 import { isTauriRuntime } from "../lib/api";
 
 interface WelcomeScreenProps {
   onOpenVault: () => void;
+  onOpenRestore: () => void;
+  onOpenSecurity: () => void;
   recentVaults: string[];
   onSelectRecent: (path: string) => void;
 }
 
 export function WelcomeScreen({
   onOpenVault,
+  onOpenRestore,
+  onOpenSecurity,
   recentVaults,
   onSelectRecent,
 }: WelcomeScreenProps) {
@@ -44,14 +48,35 @@ export function WelcomeScreen({
           files synced directly to your private Git repository.
         </p>
 
-        <button
-          type="button"
-          onClick={onOpenVault}
-          className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-orange-500"
-        >
-          <FolderOpen className="h-4 w-4" />
-          {isTauri ? "Open Vault Folder" : "Open Demo Vault"}
-        </button>
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={onOpenVault}
+            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-orange-500"
+          >
+            <FolderOpen className="h-4 w-4" />
+            {isTauri ? "Open Vault Folder" : "Open Demo Vault"}
+          </button>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={onOpenRestore}
+              className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#34343d] bg-white/[0.03] px-3 py-2 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.07]"
+            >
+              <Upload className="h-3.5 w-3.5 text-orange-400" />
+              Restore Backup
+            </button>
+            <button
+              type="button"
+              onClick={onOpenSecurity}
+              className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#34343d] bg-white/[0.03] px-3 py-2 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.07]"
+            >
+              <Settings className="h-3.5 w-3.5 text-zinc-400" />
+              Settings
+            </button>
+          </div>
+        </div>
 
         {recentVaults.length > 0 && (
           <div className="mt-6 border-t border-[#2e2e36] pt-4">

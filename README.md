@@ -23,15 +23,18 @@
 
 - **Local Markdown Vault:** Open any local folder on disk; create, rename, organize, and delete notes & folders as plain `.md` files.
 - **Live Preview + Source + Reading Modes:** Clean Live Preview (hides Markdown syntax off the active line, interactive task checkboxes, clickable wikilinks) with `Ctrl/Cmd+E` to cycle modes.
-- **Wikilinks (`[[Note]]` / `[[Note|Alias]]`):** Autocomplete when typing `[[`, click to open, and auto-create missing notes.
+- **Wikilinks & Backlinks (`[[Note]]` / `[[Note|Alias]]`):** Autocomplete when typing `[[`, click to open, auto-create missing notes, and a collapsible Backlinks bar showing every note linking to the current note.
 - **Quick Switcher (`Ctrl/Cmd+O`):** Fuzzy-find or create notes from anywhere.
 - **Full-Text Vault Search (`Ctrl/Cmd+Shift+F`):** Fast search executed in Rust with direct jump to the matched line.
 - **Native Git Sync (`Ctrl/Cmd+Shift+S` / `Ctrl/Cmd+G`):**
   - Uses your local `git` CLI and SSH/token credentials — zero third-party cloud lock-in.
   - Initialize Git repo with a sensible `.gitignore` and configure your private GitHub remote directly from the UI.
   - Safe sync flow (`git add -A` → `git commit` → `git pull --rebase --autostash` → `git push`).
-  - Configurable periodic background auto-sync & optional sync-on-open.
+  - Scheduled automatic sync (`5 min`, `15 min`, `30 min`, or `1 hr`) & optional sync-on-open.
   - Clear conflict detection, direct jump to conflicted notes, plus Continue/Abort Rebase controls.
+- **Backup & Restore:** Export your vault to a standard `.zip` archive or an **AES-256-GCM encrypted `.mvbackup`** file (password-derived via Argon2id), and restore safely into a new folder or current vault.
+- **Optional App Lock:** Protect app access on startup and after inactivity with an Argon2id-hashed password (`Ctrl/Cmd+L` to lock immediately).
+- **Hidden Encrypted Notes (`Ctrl/Cmd+Shift+H`):** Store sensitive notes in an AES-256-GCM + Argon2id encrypted vault (`.vault-secrets/vault.mvsec`) that stays hidden from the file tree & search, decrypts only in memory, and syncs safely as ciphertext via Git.
 
 ## Shortcuts
 
@@ -43,6 +46,9 @@
 | `Ctrl/Cmd + S` | Save note |
 | `Ctrl/Cmd + Shift + S` | Sync vault with Git |
 | `Ctrl/Cmd + G` | Open Git Sync modal |
+| `Ctrl/Cmd + ,` | Open Settings (Sync Schedule, Backup/Restore, Security) |
+| `Ctrl/Cmd + L` | Lock MarkVault (when App Lock is enabled) |
+| `Ctrl/Cmd + Shift + H` | Open Hidden Encrypted Notes |
 | `Ctrl/Cmd + N` | New note |
 | `Ctrl/Cmd + W` | Close current tab |
 | `Ctrl/Cmd + B` / `I` / `K` | Bold / Italic / Insert `[[wikilink]]` |

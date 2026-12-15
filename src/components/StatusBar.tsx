@@ -1,20 +1,27 @@
 import {
   AlertTriangle,
   CheckCircle2,
+  EyeOff,
   GitBranch,
+  Lock,
   RefreshCw,
+  Settings,
 } from "lucide-react";
-import type { EditorMode, GitStatus, VaultSettings } from "../types";
+import type { EditorMode, GitStatus, LockStatus, VaultSettings } from "../types";
 
 interface StatusBarProps {
   git: GitStatus | null;
   syncing: boolean;
   lastSyncText: string | null;
   settings: VaultSettings;
+  lockStatus: LockStatus;
   activeContent: string | null;
   mode: EditorMode;
   onSyncNow: () => void;
   onOpenGitModal: () => void;
+  onOpenSettings: (tab?: "sync" | "backup" | "security") => void;
+  onOpenSecretNotes: () => void;
+  onLockNow: () => void;
 }
 
 export function StatusBar({
@@ -22,10 +29,14 @@ export function StatusBar({
   syncing,
   lastSyncText,
   settings,
+  lockStatus,
   activeContent,
   mode,
   onSyncNow,
   onOpenGitModal,
+  onOpenSettings,
+  onOpenSecretNotes,
+  onLockNow,
 }: StatusBarProps) {
   const words = activeContent
     ? activeContent.trim().split(/\s+/).filter(Boolean).length
@@ -106,14 +117,22 @@ export function StatusBar({
         )}
 
         {settings.autoSyncEnabled && git?.isRepo && (
-          <span className="hidden text-[10px] text-zinc-600 md:inline">
-            Auto ({settings.autoSyncIntervalMinutes}m)
-          </span>
+          <button
+            type="button"
+            onClick={() => onOpenSettings("sync")}
+            title="Configure scheduled sync"
+            className="hidden cursor-pointer rounded px-1.5 py-0.5 text-[10px] text-zinc-400 transition hover:bg-white/10 hover:text-zinc-200 md:inline"
+          >
+            Auto:{" "}
+            {settings.autoSyncIntervalMinutes === 60
+              ? "1h"
+              : `${settings.autoSyncIntervalMinutes}m`}
+          </button>
         )}
       </div>
 
-      {/* Right: Note stats, mode & version */}
-      <div className="flex items-center gap-3 text-zinc-500">
+      {/* Right: Note stats, mode, lock, settings & version */}
+      <div className="flex items-center gap-2.5 text-zinc-500">
         {activeContent !== null && (
           <>
             <span>{words} words</span>
@@ -127,6 +146,32 @@ export function StatusBar({
             </span>
           </>
         )}
+        <button
+          type="button"
+          onClick={onOpenSecretNotes}
+          title="Hidden Encrypted Notes (Ctrl/Cmd+Shift+H)"
+          className="cursor-pointer rounded p-0.5 text-zinc-400 hover:bg-white/10 hover:text-orange-300"
+        >
+          <EyeOff className="h-3 w-3" />
+        </button>
+        {lockStatus.enabled && (
+          <button
+            type="button"
+            onClick={onLockNow}
+            title="Lock MarkVault (Ctrl/Cmd+L)"
+            className="cursor-pointer rounded p-0.5 text-zinc-400 hover:bg-white/10 hover:text-orange-300"
+          >
+            <Lock className="h-3 w-3" />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => onOpenSettings()}
+          title="Settings: Sync Schedule, Backup/Restore, Security (Ctrl/Cmd+,)"
+          className="cursor-pointer rounded p-0.5 text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
+        >
+          <Settings className="h-3 w-3" />
+        </button>
         <span className="font-mono text-[10px] text-zinc-500" title="MarkVault version">
           v{__APP_VERSION__}
         </span>

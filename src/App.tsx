@@ -5,13 +5,16 @@ import type {
   FileNode,
   GitStatus,
   GitSyncResult,
+  LockStatus,
   OpenTab,
+  SyncIntervalMinutes,
   VaultSettings,
 } from "./types";
 import {
   createFolder,
   createNote,
   deleteEntry,
+  getLockStatus,
   gitStatus,
   gitSync,
   listVaultTree,
@@ -25,10 +28,14 @@ import {
   normalizeNewNotePath,
   resolveWikilink,
 } from "./lib/wikilinks";
+import { BacklinksBar } from "./components/BacklinksBar";
 import { Editor } from "./components/Editor";
 import { GitModal } from "./components/GitModal";
+import { LockScreen } from "./components/LockScreen";
 import { QuickSwitcher } from "./components/QuickSwitcher";
 import { ReadingView } from "./components/ReadingView";
+import { SecretNotesModal } from "./components/SecretNotesModal";
+import { SettingsModal, type SettingsTab } from "./components/SettingsModal";
 import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
 import { TabBar } from "./components/TabBar";
@@ -53,10 +60,27 @@ function loadRecentVaults(): string[] {
   }
 }
 
+function normalizeSyncInterval(value: unknown): SyncIntervalMinutes {
+  const num = Number(value);
+  if (num === 5 || num === 15 || num === 30 || num === 60) return num;
+  if (num <= 10) return 5;
+  if (num <= 22) return 15;
+  if (num <= 45) return 30;
+  return 60;
+}
+
 function loadSettings(): VaultSettings {
   try {
     const raw = localStorage.getItem(STORAGE_SETTINGS);
-    return raw ? { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<VaultSettings>) } : DEFAULT_SETTINGS;
+    if (!raw) return DEFAULT_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<VaultSettings>;
+    return {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      autoSyncIntervalMinutes: normalizeSyncInterval(
+        parsed.autoSyncIntervalMinutes ?? DEFAULT_SETTINGS.autoSyncIntervalMinutes,
+      ),
+    };
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -79,6 +103,17 @@ export function App() {
 
   const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
   const [gitModalOpen, setGitModalOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("sync");
+  const [secretNotesOpen, setSecretNotesOpen] = useState(false);
+  const [backlinksRefresh, setBacklinksRefresh] = useState(0);
+
+  const [lockReady, setLockReady] = useState(false);
+  const [lockStatus, setLockStatus] = useState<LockStatus>({
+    enabled: false,
+    autoLockMinutes: 0,
+  });
+  const [isLocked, setIsLocked] = useState(false);
 
   const [git, setGit] = useState<GitStatus | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -93,6 +128,54 @@ export function App() {
   const showToast = useCallback((text: string, kind: "info" | "error" = "info") => {
     setToast({ text, kind });
   }, []);
+
+  const openSettings = useCallback((tab: SettingsTab = "sync") => {
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+  }, []);
+
+  // Load App Lock status before showing any vault content
+  useEffect(() => {
+    let cancelled = false;
+    getLockStatus()
+      .then((status) => {
+        if (cancelled) return;
+        setLockStatus(status);
+        setIsLocked(status.enabled);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLockReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Inactivity auto-lock timer
+  useEffect(() => {
+    if (!lockStatus.enabled || lockStatus.autoLockMinutes <= 0 || isLocked) {
+      return;
+    }
+    const timeoutMs = lockStatus.autoLockMinutes * 60 * 1000;
+    let timerId = window.setTimeout(() => setIsLocked(true), timeoutMs);
+
+    const resetTimer = () => {
+      window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => setIsLocked(true), timeoutMs);
+    };
+
+    window.addEventListener("mousemove", resetTimer, { passive: true });
+    window.addEventListener("keydown", resetTimer);
+    window.addEventListener("mousedown", resetTimer, { passive: true });
+
+    return () => {
+      window.clearTimeout(timerId);
+      window.removeEventListener("mousemove", resetTimer);
+      window.removeEventListener("keydown", resetTimer);
+      window.removeEventListener("mousedown", resetTimer);
+    };
+  }, [lockStatus.enabled, lockStatus.autoLockMinutes, isLocked]);
 
   useEffect(() => {
     if (!toast) return;
@@ -179,6 +262,7 @@ export function App() {
             t.path === path ? { ...t, savedContent: contentToWrite } : t,
           ),
         );
+        setBacklinksRefresh((n) => n + 1);
         void refreshGitStatus(vaultPath);
       } catch (e) {
         showToast(`Failed to save ${path}: ${String(e)}`, "error");
@@ -529,14 +613,54 @@ export function App() {
     void handleCreateNote(candidate);
   }, [notes, handleCreateNote]);
 
+  const handleRestoredVault = useCallback(
+    async (destVaultPath: string, switchToVault: boolean) => {
+      if (switchToVault) {
+        await saveAllDirtyTabs();
+        setVaultPath(destVaultPath);
+        showToast("Backup restored and vault opened");
+        return;
+      }
+
+      if (vaultPath) {
+        await refreshTree(vaultPath);
+        await refreshGitStatus(vaultPath);
+        const refreshed = await Promise.all(
+          tabsRef.current.map(async (tab) => {
+            try {
+              const disk = await readNote(vaultPath, tab.path);
+              return { ...tab, content: disk, savedContent: disk };
+            } catch {
+              return tab;
+            }
+          }),
+        );
+        setTabs(refreshed);
+        showToast("Backup restored into current vault");
+      }
+    },
+    [vaultPath, saveAllDirtyTabs, refreshTree, refreshGitStatus, showToast],
+  );
+
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (isLocked) return;
       const mod = e.metaKey || e.ctrlKey;
       if (!mod) return;
       const key = e.key.toLowerCase();
 
-      if (key === "o" && !e.shiftKey) {
+      if (key === "," && !e.shiftKey) {
+        e.preventDefault();
+        setSettingsOpen((v) => !v);
+      } else if (key === "h" && e.shiftKey) {
+        e.preventDefault();
+        if (vaultPath) setSecretNotesOpen((v) => !v);
+      } else if (key === "l" && !e.shiftKey && lockStatus.enabled) {
+        e.preventDefault();
+        setSecretNotesOpen(false);
+        setIsLocked(true);
+      } else if (key === "o" && !e.shiftKey) {
         e.preventDefault();
         if (vaultPath) setQuickSwitcherOpen((v) => !v);
       } else if (key === "f" && e.shiftKey) {
@@ -574,6 +698,8 @@ export function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
+    isLocked,
+    lockStatus.enabled,
     vaultPath,
     activePath,
     handleSyncNow,
@@ -583,13 +709,40 @@ export function App() {
     showToast,
   ]);
 
+  if (!lockReady) {
+    return <div className="h-full w-full bg-[#18181b]" />;
+  }
+
+  if (isLocked) {
+    return <LockScreen onUnlocked={() => setIsLocked(false)} />;
+  }
+
   if (!vaultPath) {
     return (
-      <WelcomeScreen
-        onOpenVault={() => void handleOpenVaultPicker()}
-        recentVaults={recentVaults}
-        onSelectRecent={(path) => setVaultPath(path)}
-      />
+      <>
+        <WelcomeScreen
+          onOpenVault={() => void handleOpenVaultPicker()}
+          onOpenRestore={() => openSettings("backup")}
+          onOpenSecurity={() => openSettings("security")}
+          recentVaults={recentVaults}
+          onSelectRecent={(path) => setVaultPath(path)}
+        />
+        <SettingsModal
+          open={settingsOpen}
+          initialTab={settingsTab}
+          vaultPath={null}
+          git={null}
+          settings={settings}
+          lockStatus={lockStatus}
+          onClose={() => setSettingsOpen(false)}
+          onUpdateSettings={updateSettings}
+          onUpdateLockStatus={setLockStatus}
+          onLockNow={() => setIsLocked(true)}
+          onBeforeBackup={saveAllDirtyTabs}
+          onRestoredVault={handleRestoredVault}
+          onOpenGitModal={() => setGitModalOpen(true)}
+        />
+      </>
     );
   }
 
@@ -615,6 +768,8 @@ export function App() {
           onCreateFolder={handleCreateFolder}
           onRename={handleRename}
           onDelete={handleDelete}
+          onOpenSettings={openSettings}
+          onOpenSecretNotes={() => setSecretNotesOpen(true)}
         />
 
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#1e1e1e]">
@@ -628,47 +783,58 @@ export function App() {
             onChangeMode={setMode}
           />
 
-          <div className="relative min-h-0 flex-1 overflow-hidden">
-            {activeTab ? (
-              mode === "reading" ? (
-                <ReadingView
-                  content={activeTab.content}
-                  onOpenWikilink={(t) => void handleOpenWikilink(t)}
-                  onToggleCheckbox={handleToggleReadingCheckbox}
-                />
+          <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="relative min-h-0 flex-1 overflow-hidden">
+              {activeTab ? (
+                mode === "reading" ? (
+                  <ReadingView
+                    content={activeTab.content}
+                    onOpenWikilink={(t) => void handleOpenWikilink(t)}
+                    onToggleCheckbox={handleToggleReadingCheckbox}
+                  />
+                ) : (
+                  <Editor
+                    docKey={activeTab.path}
+                    content={activeTab.content}
+                    mode={mode}
+                    notes={notes}
+                    jumpToLine={jumpToLine}
+                    onChange={handleEditorChange}
+                    onOpenWikilink={(t) => void handleOpenWikilink(t)}
+                  />
+                )
               ) : (
-                <Editor
-                  docKey={activeTab.path}
-                  content={activeTab.content}
-                  mode={mode}
-                  notes={notes}
-                  jumpToLine={jumpToLine}
-                  onChange={handleEditorChange}
-                  onOpenWikilink={(t) => void handleOpenWikilink(t)}
-                />
-              )
-            ) : (
-              <div className="flex h-full flex-col items-center justify-center gap-4 text-zinc-500">
-                <p className="text-sm">No note is open</p>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleQuickNewNote}
-                    className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-orange-600/20 px-3 py-1.5 text-xs font-medium text-orange-300 ring-1 ring-orange-500/30 hover:bg-orange-600/30"
-                  >
-                    <FilePlus className="h-3.5 w-3.5" />
-                    New Note (Ctrl/Cmd+N)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setQuickSwitcherOpen(true)}
-                    className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-white/5 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-white/10"
-                  >
-                    <Search className="h-3.5 w-3.5" />
-                    Quick Switcher (Ctrl/Cmd+O)
-                  </button>
+                <div className="flex h-full flex-col items-center justify-center gap-4 text-zinc-500">
+                  <p className="text-sm">No note is open</p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleQuickNewNote}
+                      className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-orange-600/20 px-3 py-1.5 text-xs font-medium text-orange-300 ring-1 ring-orange-500/30 hover:bg-orange-600/30"
+                    >
+                      <FilePlus className="h-3.5 w-3.5" />
+                      New Note (Ctrl/Cmd+N)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQuickSwitcherOpen(true)}
+                      className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-white/5 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-white/10"
+                    >
+                      <Search className="h-3.5 w-3.5" />
+                      Quick Switcher (Ctrl/Cmd+O)
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
+            </div>
+
+            {activeTab && (
+              <BacklinksBar
+                vaultPath={vaultPath}
+                activePath={activeTab.path}
+                refreshToken={backlinksRefresh}
+                onOpenBacklink={(p, line) => void openNote(p, line)}
+              />
             )}
           </div>
         </main>
@@ -679,9 +845,39 @@ export function App() {
         syncing={syncing}
         lastSyncText={lastSyncText}
         settings={settings}
+        lockStatus={lockStatus}
         activeContent={activeTab?.content ?? null}
         mode={mode}
         onSyncNow={() => void handleSyncNow()}
+        onOpenGitModal={() => setGitModalOpen(true)}
+        onOpenSettings={openSettings}
+        onOpenSecretNotes={() => setSecretNotesOpen(true)}
+        onLockNow={() => {
+          setSecretNotesOpen(false);
+          setIsLocked(true);
+        }}
+      />
+
+      <SecretNotesModal
+        open={secretNotesOpen}
+        vaultPath={vaultPath}
+        onClose={() => setSecretNotesOpen(false)}
+        onVaultChanged={() => void refreshGitStatus(vaultPath)}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        initialTab={settingsTab}
+        vaultPath={vaultPath}
+        git={git}
+        settings={settings}
+        lockStatus={lockStatus}
+        onClose={() => setSettingsOpen(false)}
+        onUpdateSettings={updateSettings}
+        onUpdateLockStatus={setLockStatus}
+        onLockNow={() => setIsLocked(true)}
+        onBeforeBackup={saveAllDirtyTabs}
+        onRestoredVault={handleRestoredVault}
         onOpenGitModal={() => setGitModalOpen(true)}
       />
 

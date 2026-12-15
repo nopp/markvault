@@ -1,11 +1,14 @@
 import { useState } from "react";
 import {
+  Archive,
+  EyeOff,
   FilePlus,
   Files,
   FolderOpen,
   FolderPlus,
   RefreshCw,
   Search,
+  Settings,
 } from "lucide-react";
 import type { FileNode } from "../types";
 import { FileTree } from "./FileTree";
@@ -27,6 +30,8 @@ interface SidebarProps {
   onCreateFolder: (relPath: string) => Promise<void>;
   onRename: (oldPath: string, newPath: string) => Promise<void>;
   onDelete: (path: string, isDir: boolean) => Promise<void>;
+  onOpenSettings: (tab?: "sync" | "backup" | "security") => void;
+  onOpenSecretNotes: () => void;
 }
 
 export function Sidebar({
@@ -45,6 +50,8 @@ export function Sidebar({
   onCreateFolder,
   onRename,
   onDelete,
+  onOpenSettings,
+  onOpenSecretNotes,
 }: SidebarProps) {
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(
     () => new Set(),
@@ -132,6 +139,30 @@ export function Sidebar({
             }`}
           >
             <Search className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenSecretNotes}
+            title="Hidden Encrypted Notes (Ctrl/Cmd+Shift+H)"
+            className="cursor-pointer rounded p-1.5 text-zinc-500 transition hover:bg-white/5 hover:text-orange-300"
+          >
+            <EyeOff className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenSettings("backup")}
+            title="Backup & Restore"
+            className="cursor-pointer rounded p-1.5 text-zinc-500 transition hover:bg-white/5 hover:text-zinc-200"
+          >
+            <Archive className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenSettings("sync")}
+            title="Settings (Ctrl/Cmd+,)"
+            className="cursor-pointer rounded p-1.5 text-zinc-500 transition hover:bg-white/5 hover:text-zinc-200"
+          >
+            <Settings className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>

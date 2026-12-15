@@ -1,5 +1,8 @@
+mod backup;
 mod git;
 mod search;
+mod secrets;
+mod security;
 mod vault;
 
 use tauri::Manager;
@@ -27,6 +30,7 @@ pub fn run() {
             vault::rename_entry,
             vault::delete_entry,
             search::search_vault,
+            search::find_backlinks,
             git::git_status,
             git::git_init,
             git::git_set_remote,
@@ -34,6 +38,18 @@ pub fn run() {
             git::git_abort_rebase,
             git::git_continue_rebase,
             git::git_recent_commits,
+            security::get_lock_status,
+            security::set_app_password,
+            security::verify_app_password,
+            security::disable_app_password,
+            security::set_auto_lock_minutes,
+            backup::backup_vault,
+            backup::inspect_backup,
+            backup::restore_vault,
+            secrets::has_secret_vault,
+            secrets::unlock_secret_notes,
+            secrets::save_secret_notes,
+            secrets::change_secret_vault_password,
         ])
         .run(tauri::generate_context!())
         .expect("error while running MarkVault");
