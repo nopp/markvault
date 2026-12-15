@@ -1,0 +1,235 @@
+import { useState } from "react";
+import {
+  FilePlus,
+  Files,
+  FolderOpen,
+  FolderPlus,
+  RefreshCw,
+  Search,
+} from "lucide-react";
+import type { FileNode } from "../types";
+import { FileTree } from "./FileTree";
+import { SearchPanel } from "./SearchPanel";
+
+interface SidebarProps {
+  vaultPath: string;
+  tree: FileNode[];
+  activePath: string | null;
+  dirtyPaths: Set<string>;
+  conflictedPaths: Set<string>;
+  sidebarTab: "files" | "search";
+  onChangeTab: (tab: "files" | "search") => void;
+  searchFocusToken: number;
+  onOpenVault: () => void;
+  onRefresh: () => void;
+  onOpenNote: (path: string, lineNumber?: number) => void;
+  onCreateNote: (relPath: string) => Promise<void>;
+  onCreateFolder: (relPath: string) => Promise<void>;
+  onRename: (oldPath: string, newPath: string) => Promise<void>;
+  onDelete: (path: string, isDir: boolean) => Promise<void>;
+}
+
+export function Sidebar({
+  vaultPath,
+  tree,
+  activePath,
+  dirtyPaths,
+  conflictedPaths,
+  sidebarTab,
+  onChangeTab,
+  searchFocusToken,
+  onOpenVault,
+  onRefresh,
+  onOpenNote,
+  onCreateNote,
+  onCreateFolder,
+  onRename,
+  onDelete,
+}: SidebarProps) {
+  const [expandedFolders, setExpandedFolders] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [creatingMode, setCreatingMode] = useState<null | {
+    kind: "note" | "folder";
+    prefix: string;
+  }>(null);
+  const [newItemName, setNewItemName] = useState("");
+
+  const vaultName = vaultPath.split("/").filter(Boolean).pop() || "Vault";
+
+  const toggleFolder = (path: string) => {
+    setExpandedFolders((prev) => {
+      const next = new Set(prev);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
+  };
+
+  const startCreate = (kind: "note" | "folder", prefix = "") => {
+    onChangeTab("files");
+    if (prefix) {
+      setExpandedFolders((prev) => new Set(prev).add(prefix));
+    }
+    setCreatingMode({ kind, prefix });
+    setNewItemName("");
+  };
+
+  const submitCreate = async () => {
+    if (!creatingMode) return;
+    const trimmed = newItemName.trim();
+    const mode = creatingMode;
+    setCreatingMode(null);
+    setNewItemName("");
+    if (!trimmed) return;
+
+    const rel = mode.prefix ? `${mode.prefix}/${trimmed}` : trimmed;
+    if (mode.kind === "note") {
+      await onCreateNote(rel);
+    } else {
+      await onCreateFolder(rel);
+      setExpandedFolders((prev) => new Set(prev).add(rel));
+    }
+  };
+
+  return (
+    <aside className="flex h-full w-64 shrink-0 flex-col border-r border-[#2a2a30] bg-[#161618]">
+      {/* Vault header */}
+      <div className="flex items-center justify-between border-b border-[#25252b] px-3 py-2.5">
+        <button
+          type="button"
+          onClick={onOpenVault}
+          title={`Switch vault (${vaultPath})`}
+          className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-left transition hover:bg-white/[0.06]"
+        >
+          <FolderOpen className="h-4 w-4 shrink-0 text-violet-400" />
+          <span className="truncate text-sm font-semibold text-zinc-100">
+            {vaultName}
+          </span>
+        </button>
+
+        <div className="flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => onChangeTab("files")}
+            title="Files"
+            className={`cursor-pointer rounded p-1.5 transition ${
+              sidebarTab === "files"
+                ? "bg-white/10 text-zinc-100"
+                : "text-zinc-500 hover:bg-white/5 hover:text-zinc-200"
+            }`}
+          >
+            <Files className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeTab("search")}
+            title="Search vault (Ctrl/Cmd+Shift+F)"
+            className={`cursor-pointer rounded p-1.5 transition ${
+              sidebarTab === "search"
+                ? "bg-white/10 text-zinc-100"
+                : "text-zinc-500 hover:bg-white/5 hover:text-zinc-200"
+            }`}
+          >
+            <Search className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {sidebarTab === "files" ? (
+        <>
+          {/* File actions toolbar */}
+          <div className="flex items-center justify-between px-3 py-2 text-xs text-zinc-500">
+            <span className="font-medium uppercase tracking-wider">Notes</span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => startCreate("note")}
+                title="New note (Ctrl/Cmd+N)"
+                className="cursor-pointer rounded p-1 text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
+              >
+                <FilePlus className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => startCreate("folder")}
+                title="New folder"
+                className="cursor-pointer rounded p-1 text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
+              >
+                <FolderPlus className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={onRefresh}
+                title="Refresh vault"
+                className="cursor-pointer rounded p-1 text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Inline creation box */}
+          {creatingMode && (
+            <div className="mx-2 mb-2 rounded-lg border border-violet-500/50 bg-[#1e1e23] p-2">
+              <div className="mb-1 text-[11px] text-zinc-400">
+                {creatingMode.kind === "note" ? "New note" : "New folder"}
+                {creatingMode.prefix ? ` in ${creatingMode.prefix}/` : ""}
+              </div>
+              <input
+                autoFocus
+                value={newItemName}
+                onChange={(e) => setNewItemName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void submitCreate();
+                  if (e.key === "Escape") setCreatingMode(null);
+                }}
+                onBlur={() => void submitCreate()}
+                placeholder={
+                  creatingMode.kind === "note" ? "My Note.md" : "Folder Name"
+                }
+                className="w-full rounded bg-[#121215] px-2 py-1 text-xs text-zinc-100 outline-none ring-1 ring-zinc-700 focus:ring-violet-500"
+              />
+            </div>
+          )}
+
+          {/* Tree */}
+          <div className="flex-1 overflow-y-auto px-1.5 pb-4">
+            {tree.length === 0 ? (
+              <div className="px-3 py-6 text-center text-xs text-zinc-500">
+                Empty vault. Click{" "}
+                <button
+                  type="button"
+                  onClick={() => startCreate("note")}
+                  className="cursor-pointer text-violet-400 underline"
+                >
+                  New Note
+                </button>{" "}
+                to start writing.
+              </div>
+            ) : (
+              <FileTree
+                nodes={tree}
+                activePath={activePath}
+                dirtyPaths={dirtyPaths}
+                conflictedPaths={conflictedPaths}
+                expandedFolders={expandedFolders}
+                onToggleFolder={toggleFolder}
+                onOpenNote={(p) => onOpenNote(p)}
+                onStartCreateInFolder={(folder) => startCreate("note", folder)}
+                onRename={onRename}
+                onDelete={onDelete}
+              />
+            )}
+          </div>
+        </>
+      ) : (
+        <SearchPanel
+          vaultPath={vaultPath}
+          focusToken={searchFocusToken}
+          onOpenMatch={(path, line) => onOpenNote(path, line)}
+        />
+      )}
+    </aside>
+  );
+}
