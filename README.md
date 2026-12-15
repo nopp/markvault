@@ -29,14 +29,16 @@
 ## Features
 
 - **Local Markdown Vault:** Open any local folder on disk; create, rename, organize, and delete notes & folders as plain `.md` files.
-- **Live Preview + Source + Reading Modes:** Clean Live Preview (hides Markdown syntax off the active line, interactive task checkboxes, clickable wikilinks) with `Ctrl/Cmd+E` to cycle modes.
-- **Wikilinks & Backlinks (`[[Note]]` / `[[Note|Alias]]`):** Autocomplete when typing `[[`, click to open, auto-create missing notes, and a collapsible Backlinks bar showing every note linking to the current note.
+- **Live Preview + Source + Reading Modes + Split View (`Ctrl/Cmd+\`):** Clean Live Preview (hides Markdown syntax off the active line, interactive task checkboxes, clickable wikilinks, `#tag` pills) with `Ctrl/Cmd+E` to cycle modes and side-by-side Split View to read or edit two notes simultaneously.
+- **Pinned Notes & Templates (`Ctrl/Cmd+Shift+N`):** Pin frequently used notes to the top of the sidebar and create notes from built-in or custom `Templates/*.md` files with `{{title}}`, `{{date}}`, and `{{time}}` placeholders.
+- **Tags (`#tag`) & Wikilinks + Backlinks:** Dedicated Tags tab in the sidebar showing every `#tag` across the vault, plus `[[Note|Alias]]` autocomplete, auto-creation, and a collapsible Backlinks bar.
 - **Quick Switcher (`Ctrl/Cmd+O`):** Fuzzy-find or create notes from anywhere.
 - **Full-Text Vault Search (`Ctrl/Cmd+Shift+F`):** Fast search executed in Rust with direct jump to the matched line.
 - **Native Git Sync (`Ctrl/Cmd+Shift+S` / `Ctrl/Cmd+G`):**
   - Uses your local `git` CLI and SSH/token credentials — zero third-party cloud lock-in.
   - Initialize Git repo with a sensible `.gitignore` and configure your private GitHub remote directly from the UI.
   - Safe sync flow (`git add -A` → `git commit` → `git pull --rebase --autostash` → `git push`).
+  - Visual **Note History & Diff** (`Ctrl/Cmd+Shift+G`) with colorized diffs, full commit snapshots, and 1-click version restore.
   - Scheduled automatic sync (`5 min`, `15 min`, `30 min`, or `1 hr`) & optional sync-on-open.
   - Clear conflict detection, direct jump to conflicted notes, plus Continue/Abort Rebase controls.
 - **Backup & Restore:** Export your vault to a standard `.zip` archive or an **AES-256-GCM encrypted `.mvbackup`** file (password-derived via Argon2id), and restore safely into a new folder or current vault.
@@ -53,6 +55,9 @@
 | `Ctrl/Cmd + S` | Save note |
 | `Ctrl/Cmd + Shift + S` | Sync vault with Git |
 | `Ctrl/Cmd + G` | Open Git Sync modal |
+| `Ctrl/Cmd + Shift + G` | Open Note History & Visual Diff |
+| `Ctrl/Cmd + \` | Toggle Split View (2 notes side by side) |
+| `Ctrl/Cmd + Shift + N` | New note from Template |
 | `Ctrl/Cmd + ,` | Open Settings (Sync Schedule, Backup/Restore, Security) |
 | `Ctrl/Cmd + L` | Lock MarkVault (when App Lock is enabled) |
 | `Ctrl/Cmd + Shift + H` | Open Hidden Encrypted Notes |

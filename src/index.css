@@ -196,6 +196,15 @@ body,
 .cm-mv-syntax {
   color: #6b7280;
 }
+.cm-mv-tag {
+  color: #fdba74;
+  background: rgba(249, 115, 22, 0.14);
+  border: 1px solid rgba(249, 115, 22, 0.28);
+  border-radius: 999px;
+  padding: 0 7px;
+  font-size: 0.86em;
+  font-weight: 500;
+}
 
 /* CodeMirror Autocomplete Popup */
 .cm-tooltip-autocomplete {

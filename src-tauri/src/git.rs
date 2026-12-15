@@ -20,9 +20,18 @@ pub struct GitFileChange {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GitCommitInfo {
+    pub full_hash: String,
     pub hash: String,
     pub date: String,
     pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitFileDiff {
+    pub commit_hash: String,
+    pub diff: String,
+    pub content_at_commit: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -499,7 +508,7 @@ pub fn git_continue_rebase(vault_path: String) -> Result<GitStatus, String> {
 pub fn git_recent_commits(vault_path: String, limit: Option<usize>) -> Result<Vec<GitCommitInfo>, String> {
     let root = PathBuf::from(&vault_path);
     let n = limit.unwrap_or(12).min(50).to_string();
-    let out = run_git(&root, &["log", "-n", &n, "--format=%h%x1f%cr%x1f%s"])?;
+    let out = run_git(&root, &["log", "-n", &n, "--format=%H%x1f%h%x1f%cr%x1f%s"])?;
     if !out.success {
         return Ok(Vec::new());
     }
@@ -509,10 +518,12 @@ pub fn git_recent_commits(vault_path: String, limit: Option<usize>) -> Result<Ve
         .lines()
         .filter_map(|line| {
             let mut parts = line.split('\x1f');
+            let full_hash = parts.next()?.to_string();
             let hash = parts.next()?.to_string();
             let date = parts.next()?.to_string();
             let message = parts.next()?.to_string();
             Some(GitCommitInfo {
+                full_hash,
                 hash,
                 date,
                 message,
@@ -521,6 +532,99 @@ pub fn git_recent_commits(vault_path: String, limit: Option<usize>) -> Result<Ve
         .collect();
 
     Ok(commits)
+}
+
+fn is_valid_commit_hash(hash: &str) -> bool {
+    (4..=40).contains(&hash.len()) && hash.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+#[tauri::command]
+pub fn git_file_history(
+    vault_path: String,
+    rel_path: String,
+    limit: Option<usize>,
+) -> Result<Vec<GitCommitInfo>, String> {
+    let root = PathBuf::from(&vault_path);
+    let trimmed = rel_path.trim().trim_start_matches('/');
+    if trimmed.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let n = limit.unwrap_or(30).min(100).to_string();
+    let out = run_git(
+        &root,
+        &[
+            "log",
+            "-n",
+            &n,
+            "--follow",
+            "--format=%H%x1f%h%x1f%cr%x1f%s",
+            "--",
+            trimmed,
+        ],
+    )?;
+    if !out.success {
+        return Ok(Vec::new());
+    }
+
+    let commits = out
+        .stdout
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.split('\x1f');
+            let full_hash = parts.next()?.to_string();
+            let hash = parts.next()?.to_string();
+            let date = parts.next()?.to_string();
+            let message = parts.next()?.to_string();
+            Some(GitCommitInfo {
+                full_hash,
+                hash,
+                date,
+                message,
+            })
+        })
+        .collect();
+
+    Ok(commits)
+}
+
+#[tauri::command]
+pub fn git_file_diff(
+    vault_path: String,
+    rel_path: String,
+    commit_hash: String,
+) -> Result<GitFileDiff, String> {
+    let root = PathBuf::from(&vault_path);
+    let trimmed_hash = commit_hash.trim();
+    if !is_valid_commit_hash(trimmed_hash) {
+        return Err("Invalid commit hash.".to_string());
+    }
+    let trimmed_path = rel_path.trim().trim_start_matches('/');
+    if trimmed_path.is_empty() {
+        return Err("Invalid file path.".to_string());
+    }
+
+    let diff_out = run_git(
+        &root,
+        &["show", "--format=", "--unified=3", trimmed_hash, "--", trimmed_path],
+    )?;
+    if !diff_out.success {
+        return Err(format!("Failed to load diff: {}", diff_out.stderr.trim()));
+    }
+
+    let rev_spec = format!("{}:{}", trimmed_hash, trimmed_path);
+    let content_out = run_git(&root, &["show", &rev_spec])?;
+    let content_at_commit = if content_out.success {
+        content_out.stdout
+    } else {
+        String::new()
+    };
+
+    Ok(GitFileDiff {
+        commit_hash: trimmed_hash.to_string(),
+        diff: diff_out.stdout,
+        content_at_commit,
+    })
 }
 
 #[cfg(test)]
@@ -566,6 +670,23 @@ mod tests {
         assert!(res.success);
         assert!(res.committed);
         assert!(res.pushed);
+
+        // Second commit on welcome.md to verify file history & diff
+        fs::write(local.join("welcome.md"), "# Welcome\nSecond line added\n").unwrap();
+        git_sync(local.to_string_lossy().to_string(), Some("update welcome".into())).unwrap();
+
+        let hist = git_file_history(local.to_string_lossy().to_string(), "welcome.md".into(), Some(10)).unwrap();
+        assert_eq!(hist.len(), 2);
+        assert_eq!(hist[0].message, "update welcome");
+
+        let diff = git_file_diff(
+            local.to_string_lossy().to_string(),
+            "welcome.md".into(),
+            hist[0].full_hash.clone(),
+        )
+        .unwrap();
+        assert!(diff.diff.contains("+Second line added"));
+        assert!(diff.content_at_commit.contains("Second line added"));
 
         let _ = fs::remove_dir_all(&base);
     }

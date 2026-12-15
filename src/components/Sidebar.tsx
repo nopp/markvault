@@ -6,13 +6,19 @@ import {
   Files,
   FolderOpen,
   FolderPlus,
+  Hash,
+  LayoutTemplate,
+  Pin,
+  PinOff,
   RefreshCw,
   Search,
   Settings,
 } from "lucide-react";
 import type { FileNode } from "../types";
+import { stripMarkdownExt } from "../lib/wikilinks";
 import { FileTree } from "./FileTree";
 import { SearchPanel } from "./SearchPanel";
+import { TagsPanel } from "./TagsPanel";
 
 interface SidebarProps {
   vaultPath: string;
@@ -20,12 +26,16 @@ interface SidebarProps {
   activePath: string | null;
   dirtyPaths: Set<string>;
   conflictedPaths: Set<string>;
-  sidebarTab: "files" | "search";
-  onChangeTab: (tab: "files" | "search") => void;
+  pinnedPaths: string[];
+  sidebarTab: "files" | "search" | "tags";
+  onChangeTab: (tab: "files" | "search" | "tags") => void;
   searchFocusToken: number;
+  tagsRefreshToken: number;
   onOpenVault: () => void;
   onRefresh: () => void;
   onOpenNote: (path: string, lineNumber?: number) => void;
+  onTogglePin: (path: string) => void;
+  onOpenTemplates: () => void;
   onCreateNote: (relPath: string) => Promise<void>;
   onCreateFolder: (relPath: string) => Promise<void>;
   onRename: (oldPath: string, newPath: string) => Promise<void>;
@@ -40,12 +50,16 @@ export function Sidebar({
   activePath,
   dirtyPaths,
   conflictedPaths,
+  pinnedPaths,
   sidebarTab,
   onChangeTab,
   searchFocusToken,
+  tagsRefreshToken,
   onOpenVault,
   onRefresh,
   onOpenNote,
+  onTogglePin,
+  onOpenTemplates,
   onCreateNote,
   onCreateFolder,
   onRename,
@@ -142,6 +156,18 @@ export function Sidebar({
           </button>
           <button
             type="button"
+            onClick={() => onChangeTab("tags")}
+            title="Tags"
+            className={`cursor-pointer rounded p-1.5 transition ${
+              sidebarTab === "tags"
+                ? "bg-white/10 text-zinc-100"
+                : "text-zinc-500 hover:bg-white/5 hover:text-zinc-200"
+            }`}
+          >
+            <Hash className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
             onClick={onOpenSecretNotes}
             title="Hidden Encrypted Notes (Ctrl/Cmd+Shift+H)"
             className="cursor-pointer rounded p-1.5 text-zinc-500 transition hover:bg-white/5 hover:text-orange-300"
@@ -183,6 +209,14 @@ export function Sidebar({
               </button>
               <button
                 type="button"
+                onClick={onOpenTemplates}
+                title="New note from template (Ctrl/Cmd+Shift+N)"
+                className="cursor-pointer rounded p-1 text-zinc-400 hover:bg-white/10 hover:text-orange-300"
+              >
+                <LayoutTemplate className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
                 onClick={() => startCreate("folder")}
                 title="New folder"
                 className="cursor-pointer rounded p-1 text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
@@ -199,6 +233,50 @@ export function Sidebar({
               </button>
             </div>
           </div>
+
+          {/* Pinned Notes */}
+          {pinnedPaths.length > 0 && (
+            <div className="mx-1.5 mb-2 border-b border-[#25252b] pb-2">
+              <div className="mb-1 flex items-center gap-1 px-2 text-[10px] font-semibold uppercase tracking-wider text-orange-400/90">
+                <Pin className="h-2.5 w-2.5" />
+                <span>Pinned</span>
+              </div>
+              <div className="space-y-0.5">
+                {pinnedPaths.map((p) => {
+                  const name = p.split("/").pop() || p;
+                  const isActive = activePath === p;
+                  return (
+                    <div
+                      key={p}
+                      className={`group flex items-center gap-1.5 rounded-md px-2 py-1 text-[13px] transition ${
+                        isActive
+                          ? "bg-orange-500/20 text-zinc-100"
+                          : "text-zinc-300 hover:bg-white/[0.05] hover:text-zinc-100"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onOpenNote(p)}
+                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
+                        title={p}
+                      >
+                        <Pin className="h-3 w-3 shrink-0 text-orange-400" />
+                        <span className="truncate">{stripMarkdownExt(name)}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onTogglePin(p)}
+                        title="Unpin note"
+                        className="cursor-pointer rounded p-0.5 text-zinc-500 opacity-0 hover:bg-white/10 hover:text-zinc-200 group-hover:opacity-100"
+                      >
+                        <PinOff className="h-3 w-3" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Inline creation box */}
           {creatingMode && (
@@ -244,9 +322,11 @@ export function Sidebar({
                 activePath={activePath}
                 dirtyPaths={dirtyPaths}
                 conflictedPaths={conflictedPaths}
+                pinnedPaths={new Set(pinnedPaths)}
                 expandedFolders={expandedFolders}
                 onToggleFolder={toggleFolder}
                 onOpenNote={(p) => onOpenNote(p)}
+                onTogglePin={onTogglePin}
                 onStartCreateInFolder={(folder) => startCreate("note", folder)}
                 onRename={onRename}
                 onDelete={onDelete}
@@ -254,11 +334,17 @@ export function Sidebar({
             )}
           </div>
         </>
-      ) : (
+      ) : sidebarTab === "search" ? (
         <SearchPanel
           vaultPath={vaultPath}
           focusToken={searchFocusToken}
           onOpenMatch={(path, line) => onOpenNote(path, line)}
+        />
+      ) : (
+        <TagsPanel
+          vaultPath={vaultPath}
+          refreshToken={tagsRefreshToken}
+          onOpenNote={(path, line) => onOpenNote(path, line)}
         />
       )}
     </aside>

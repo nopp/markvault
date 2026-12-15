@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FilePlus, Search } from "lucide-react";
+import { BookOpen, Code2, Eye, FilePlus, Search, X } from "lucide-react";
 import type {
   EditorMode,
   FileNode,
@@ -33,6 +33,7 @@ import {
 import { BacklinksBar } from "./components/BacklinksBar";
 import { Editor } from "./components/Editor";
 import { GitModal } from "./components/GitModal";
+import { HistoryModal } from "./components/HistoryModal";
 import { LockScreen } from "./components/LockScreen";
 import { QuickSwitcher } from "./components/QuickSwitcher";
 import { ReadingView } from "./components/ReadingView";
@@ -41,11 +42,31 @@ import { SettingsModal, type SettingsTab } from "./components/SettingsModal";
 import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
 import { TabBar } from "./components/TabBar";
+import { TemplateModal } from "./components/TemplateModal";
 import { WelcomeScreen } from "./components/WelcomeScreen";
 
 const STORAGE_LAST_VAULT = "markvault:lastVault";
 const STORAGE_RECENT_VAULTS = "markvault:recentVaults";
 const STORAGE_SETTINGS = "markvault:settings";
+const STORAGE_PINNED_PREFIX = "markvault:pinned:";
+
+function loadPinnedNotes(vPath: string | null): string[] {
+  if (!vPath) return [];
+  try {
+    const raw = localStorage.getItem(`${STORAGE_PINNED_PREFIX}${vPath}`);
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePinnedNotes(vPath: string, paths: string[]) {
+  try {
+    localStorage.setItem(`${STORAGE_PINNED_PREFIX}${vPath}`, JSON.stringify(paths));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 const DEFAULT_SETTINGS: VaultSettings = {
   autoSyncEnabled: false,
@@ -116,7 +137,7 @@ export function App() {
     () => demoSnap?.activePath ?? null,
   );
   const [mode, setMode] = useState<EditorMode>("live");
-  const [sidebarTab, setSidebarTab] = useState<"files" | "search">("files");
+  const [sidebarTab, setSidebarTab] = useState<"files" | "search" | "tags">("files");
   const [searchFocusToken, setSearchFocusToken] = useState(0);
   const [jumpToLine, setJumpToLine] = useState<{ line: number; token: number } | null>(null);
 
@@ -129,6 +150,13 @@ export function App() {
   const [secretNotesOpen, setSecretNotesOpen] = useState(
     () => previewMode === "secrets",
   );
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [pinnedPaths, setPinnedPaths] = useState<string[]>(() =>
+    loadPinnedNotes(previewMode ? "/PersonalVault" : localStorage.getItem(STORAGE_LAST_VAULT)),
+  );
+  const [splitPath, setSplitPath] = useState<string | null>(null);
+  const [splitMode, setSplitMode] = useState<EditorMode>("reading");
   const [backlinksRefresh, setBacklinksRefresh] = useState(0);
 
   const [lockReady, setLockReady] = useState(() => Boolean(previewMode));
@@ -214,6 +242,11 @@ export function App() {
   const activeTab = useMemo(
     () => tabs.find((t) => t.path === activePath) ?? null,
     [tabs, activePath],
+  );
+
+  const splitTab = useMemo(
+    () => (splitPath ? tabs.find((t) => t.path === splitPath) ?? null : null),
+    [tabs, splitPath],
   );
 
   const dirtyPaths = useMemo(
@@ -337,18 +370,100 @@ export function App() {
   );
 
   const handleCreateNote = useCallback(
-    async (relPath: string) => {
+    async (relPath: string, initialContent?: string) => {
       if (!vaultPath) return;
       try {
-        const created = await createNote(vaultPath, relPath);
+        const created = await createNote(vaultPath, relPath, initialContent);
         await refreshTree(vaultPath);
         await openNote(created);
+        setBacklinksRefresh((n) => n + 1);
         void refreshGitStatus(vaultPath);
+      } catch (e) {
+        showToast(String(e), "error");
+        throw e;
+      }
+    },
+    [vaultPath, refreshTree, openNote, refreshGitStatus, showToast],
+  );
+
+  const handleTogglePin = useCallback(
+    (relPath: string) => {
+      if (!vaultPath) return;
+      setPinnedPaths((prev) => {
+        const next = prev.includes(relPath)
+          ? prev.filter((p) => p !== relPath)
+          : [relPath, ...prev];
+        savePinnedNotes(vaultPath, next);
+        return next;
+      });
+    },
+    [vaultPath],
+  );
+
+  const ensureNoteLoadedInTabs = useCallback(
+    async (relPath: string) => {
+      if (!vaultPath) return false;
+      if (tabsRef.current.some((t) => t.path === relPath)) return true;
+      try {
+        const content = await readNote(vaultPath, relPath);
+        const name = relPath.split("/").pop() ?? relPath;
+        setTabs((prev) => [
+          ...prev,
+          { path: relPath, name, content, savedContent: content },
+        ]);
+        return true;
+      } catch (e) {
+        showToast(`Could not open ${relPath}: ${String(e)}`, "error");
+        return false;
+      }
+    },
+    [vaultPath, showToast],
+  );
+
+  const handleToggleSplit = useCallback(async () => {
+    if (splitPath) {
+      setSplitPath(null);
+      return;
+    }
+    if (!activePath) return;
+    const otherTab = tabsRef.current.find((t) => t.path !== activePath);
+    if (otherTab) {
+      setSplitPath(otherTab.path);
+      setSplitMode("live");
+    } else {
+      setSplitPath(activePath);
+      setSplitMode("reading");
+    }
+  }, [splitPath, activePath]);
+
+  const handleSelectSplitNote = useCallback(
+    async (relPath: string) => {
+      const ok = await ensureNoteLoadedInTabs(relPath);
+      if (ok) setSplitPath(relPath);
+    },
+    [ensureNoteLoadedInTabs],
+  );
+
+  const handleOpenSplitWikilink = useCallback(
+    async (target: string) => {
+      if (!vaultPath) return;
+      const resolved = resolveWikilink(target, notes);
+      if (resolved) {
+        await handleSelectSplitNote(resolved.path);
+        return;
+      }
+      const newRel = normalizeNewNotePath(target);
+      try {
+        const created = await createNote(vaultPath, newRel);
+        await refreshTree(vaultPath);
+        await handleSelectSplitNote(created);
+        void refreshGitStatus(vaultPath);
+        showToast(`Created note "${created}"`);
       } catch (e) {
         showToast(String(e), "error");
       }
     },
-    [vaultPath, refreshTree, openNote, refreshGitStatus, showToast],
+    [vaultPath, notes, handleSelectSplitNote, refreshTree, refreshGitStatus, showToast],
   );
 
   const handleCreateFolder = useCallback(
@@ -412,7 +527,24 @@ export function App() {
           }
           return curr;
         });
+        setSplitPath((curr) => {
+          if (curr === oldPath) return updated;
+          if (curr && curr.startsWith(`${oldPath}/`)) {
+            return updated + curr.slice(oldPath.length);
+          }
+          return curr;
+        });
+        setPinnedPaths((prev) => {
+          const next = prev.map((p) => {
+            if (p === oldPath) return updated;
+            if (p.startsWith(`${oldPath}/`)) return updated + p.slice(oldPath.length);
+            return p;
+          });
+          savePinnedNotes(vaultPath, next);
+          return next;
+        });
         await refreshTree(vaultPath);
+        setBacklinksRefresh((n) => n + 1);
         void refreshGitStatus(vaultPath);
       } catch (e) {
         showToast(String(e), "error");
@@ -441,7 +573,26 @@ export function App() {
           }
           return remaining;
         });
+        setSplitPath((curr) => {
+          if (
+            curr &&
+            (curr === relPath || (isDir && curr.startsWith(`${relPath}/`)))
+          ) {
+            return null;
+          }
+          return curr;
+        });
+        setPinnedPaths((prev) => {
+          const next = prev.filter((p) =>
+            isDir
+              ? p !== relPath && !p.startsWith(`${relPath}/`)
+              : p !== relPath,
+          );
+          savePinnedNotes(vaultPath, next);
+          return next;
+        });
         await refreshTree(vaultPath);
+        setBacklinksRefresh((n) => n + 1);
         void refreshGitStatus(vaultPath);
       } catch (e) {
         showToast(String(e), "error");
@@ -513,6 +664,8 @@ export function App() {
     rememberVault(vaultPath);
     setTabs([]);
     setActivePath(null);
+    setSplitPath(null);
+    setPinnedPaths(loadPinnedNotes(vaultPath));
     setLastSyncText(previewMode ? "Synced 14:40" : null);
     setLastSyncResult(null);
 
@@ -577,11 +730,8 @@ export function App() {
     }
   };
 
-  const handleEditorChange = useCallback(
-    (nextContent: string) => {
-      if (!activePath) return;
-      const targetPath = activePath;
-
+  const handleNoteContentChange = useCallback(
+    (targetPath: string, nextContent: string) => {
       setTabs((prev) =>
         prev.map((t) =>
           t.path === targetPath ? { ...t, content: nextContent } : t,
@@ -595,14 +745,21 @@ export function App() {
       }, 800);
       saveTimersRef.current.set(targetPath, timer);
     },
-    [activePath, saveTabNow],
+    [saveTabNow],
   );
 
-  const handleToggleReadingCheckbox = useCallback(
-    (checkboxIndex: number, checked: boolean) => {
-      if (!activeTab) return;
+  const handleEditorChange = useCallback(
+    (nextContent: string) => {
+      if (!activePath) return;
+      handleNoteContentChange(activePath, nextContent);
+    },
+    [activePath, handleNoteContentChange],
+  );
+
+  const handleToggleReadingCheckboxFor = useCallback(
+    (targetPath: string, currentContent: string, checkboxIndex: number, checked: boolean) => {
       let current = 0;
-      const updated = activeTab.content.replace(
+      const updated = currentContent.replace(
         /^(\s*[-*+]\s+\[)([ xX])(\])/gm,
         (full, prefix: string, _box: string, suffix: string) => {
           if (current++ === checkboxIndex) {
@@ -611,9 +768,31 @@ export function App() {
           return full;
         },
       );
-      handleEditorChange(updated);
+      handleNoteContentChange(targetPath, updated);
     },
-    [activeTab, handleEditorChange],
+    [handleNoteContentChange],
+  );
+
+  const handleToggleReadingCheckbox = useCallback(
+    (checkboxIndex: number, checked: boolean) => {
+      if (!activeTab) return;
+      handleToggleReadingCheckboxFor(activeTab.path, activeTab.content, checkboxIndex, checked);
+    },
+    [activeTab, handleToggleReadingCheckboxFor],
+  );
+
+  const handleRestoreHistoryVersion = useCallback(
+    async (restoredContent: string, commitHash: string) => {
+      if (!activePath) return;
+      setTabs((prev) =>
+        prev.map((t) =>
+          t.path === activePath ? { ...t, content: restoredContent } : t,
+        ),
+      );
+      await saveTabNow(activePath, restoredContent);
+      showToast(`Restored version ${commitHash}`);
+    },
+    [activePath, saveTabNow, showToast],
   );
 
   const handleCloseTab = useCallback(
@@ -683,9 +862,18 @@ export function App() {
       if (key === "," && !e.shiftKey) {
         e.preventDefault();
         setSettingsOpen((v) => !v);
+      } else if (key === "\\" && !e.shiftKey) {
+        e.preventDefault();
+        if (activePath) void handleToggleSplit();
       } else if (key === "h" && e.shiftKey) {
         e.preventDefault();
         if (vaultPath) setSecretNotesOpen((v) => !v);
+      } else if (key === "g" && e.shiftKey) {
+        e.preventDefault();
+        if (vaultPath && activePath && git?.isRepo) setHistoryOpen((v) => !v);
+      } else if (key === "n" && e.shiftKey) {
+        e.preventDefault();
+        if (vaultPath) setTemplateModalOpen((v) => !v);
       } else if (key === "l" && !e.shiftKey && lockStatus.enabled) {
         e.preventDefault();
         setSecretNotesOpen(false);
@@ -732,6 +920,8 @@ export function App() {
     lockStatus.enabled,
     vaultPath,
     activePath,
+    git?.isRepo,
+    handleToggleSplit,
     handleSyncNow,
     saveTabNow,
     handleQuickNewNote,
@@ -785,16 +975,23 @@ export function App() {
           activePath={activePath}
           dirtyPaths={dirtyPaths}
           conflictedPaths={conflictedPaths}
+          pinnedPaths={pinnedPaths}
           sidebarTab={sidebarTab}
           onChangeTab={setSidebarTab}
           searchFocusToken={searchFocusToken}
+          tagsRefreshToken={backlinksRefresh}
           onOpenVault={() => void handleOpenVaultPicker()}
           onRefresh={() => {
             void refreshTree(vaultPath);
             void refreshGitStatus(vaultPath);
+            setBacklinksRefresh((n) => n + 1);
           }}
           onOpenNote={(p, line) => void openNote(p, line)}
-          onCreateNote={handleCreateNote}
+          onTogglePin={handleTogglePin}
+          onOpenTemplates={() => setTemplateModalOpen(true)}
+          onCreateNote={async (rel) => {
+            await handleCreateNote(rel);
+          }}
           onCreateFolder={handleCreateFolder}
           onRename={handleRename}
           onDelete={handleDelete}
@@ -807,64 +1004,169 @@ export function App() {
             tabs={tabs}
             activePath={activePath}
             mode={mode}
+            splitOpen={Boolean(splitPath)}
+            canShowHistory={Boolean(git?.isRepo)}
             onSelectTab={setActivePath}
             onCloseTab={handleCloseTab}
             onNewNote={handleQuickNewNote}
             onChangeMode={setMode}
+            onToggleSplit={() => void handleToggleSplit()}
+            onOpenHistory={() => setHistoryOpen(true)}
           />
 
-          <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-            <div className="relative min-h-0 flex-1 overflow-hidden">
-              {activeTab ? (
-                mode === "reading" ? (
-                  <ReadingView
-                    content={activeTab.content}
-                    onOpenWikilink={(t) => void handleOpenWikilink(t)}
-                    onToggleCheckbox={handleToggleReadingCheckbox}
-                  />
+          <div className="flex min-h-0 flex-1 overflow-hidden">
+            {/* Primary Pane */}
+            <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+              <div className="relative min-h-0 flex-1 overflow-hidden">
+                {activeTab ? (
+                  mode === "reading" ? (
+                    <ReadingView
+                      content={activeTab.content}
+                      onOpenWikilink={(t) => void handleOpenWikilink(t)}
+                      onToggleCheckbox={handleToggleReadingCheckbox}
+                    />
+                  ) : (
+                    <Editor
+                      docKey={`primary:${activeTab.path}`}
+                      content={activeTab.content}
+                      mode={mode}
+                      notes={notes}
+                      jumpToLine={jumpToLine}
+                      onChange={handleEditorChange}
+                      onOpenWikilink={(t) => void handleOpenWikilink(t)}
+                    />
+                  )
                 ) : (
-                  <Editor
-                    docKey={activeTab.path}
-                    content={activeTab.content}
-                    mode={mode}
-                    notes={notes}
-                    jumpToLine={jumpToLine}
-                    onChange={handleEditorChange}
-                    onOpenWikilink={(t) => void handleOpenWikilink(t)}
-                  />
-                )
-              ) : (
-                <div className="flex h-full flex-col items-center justify-center gap-4 text-zinc-500">
-                  <p className="text-sm">No note is open</p>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleQuickNewNote}
-                      className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-orange-600/20 px-3 py-1.5 text-xs font-medium text-orange-300 ring-1 ring-orange-500/30 hover:bg-orange-600/30"
-                    >
-                      <FilePlus className="h-3.5 w-3.5" />
-                      New Note (Ctrl/Cmd+N)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setQuickSwitcherOpen(true)}
-                      className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-white/5 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-white/10"
-                    >
-                      <Search className="h-3.5 w-3.5" />
-                      Quick Switcher (Ctrl/Cmd+O)
-                    </button>
+                  <div className="flex h-full flex-col items-center justify-center gap-4 text-zinc-500">
+                    <p className="text-sm">No note is open</p>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleQuickNewNote}
+                        className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-orange-600/20 px-3 py-1.5 text-xs font-medium text-orange-300 ring-1 ring-orange-500/30 hover:bg-orange-600/30"
+                      >
+                        <FilePlus className="h-3.5 w-3.5" />
+                        New Note (Ctrl/Cmd+N)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setQuickSwitcherOpen(true)}
+                        className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-white/5 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-white/10"
+                      >
+                        <Search className="h-3.5 w-3.5" />
+                        Quick Switcher (Ctrl/Cmd+O)
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
+              </div>
+
+              {activeTab && (
+                <BacklinksBar
+                  vaultPath={vaultPath}
+                  activePath={activeTab.path}
+                  refreshToken={backlinksRefresh}
+                  onOpenBacklink={(p, line) => void openNote(p, line)}
+                />
               )}
             </div>
 
-            {activeTab && (
-              <BacklinksBar
-                vaultPath={vaultPath}
-                activePath={activeTab.path}
-                refreshToken={backlinksRefresh}
-                onOpenBacklink={(p, line) => void openNote(p, line)}
-              />
+            {/* Secondary Split Pane */}
+            {splitPath && splitTab && (
+              <div className="flex min-w-0 flex-1 flex-col overflow-hidden border-l border-[#2a2a30] bg-[#1c1c1e]">
+                <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-[#2a2a30] bg-[#17171a] px-2.5">
+                  <select
+                    value={splitPath}
+                    onChange={(e) => void handleSelectSplitNote(e.target.value)}
+                    className="min-w-0 max-w-[260px] flex-1 cursor-pointer truncate rounded border border-[#2e2e36] bg-[#121216] px-2 py-1 text-xs text-zinc-200 outline-none focus:border-orange-500"
+                    title="Select note for split pane"
+                  >
+                    {notes.map((n) => (
+                      <option key={n.path} value={n.path}>
+                        {n.path}
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="flex items-center gap-1.5">
+                    <div className="flex items-center rounded-md border border-[#2d2d34] bg-[#141417] p-0.5 text-[10.5px]">
+                      <button
+                        type="button"
+                        onClick={() => setSplitMode("live")}
+                        className={`flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 transition ${
+                          splitMode === "live"
+                            ? "bg-orange-600/30 text-orange-200"
+                            : "text-zinc-400 hover:text-zinc-200"
+                        }`}
+                      >
+                        <Eye className="h-3 w-3" />
+                        Live
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSplitMode("source")}
+                        className={`flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 transition ${
+                          splitMode === "source"
+                            ? "bg-orange-600/30 text-orange-200"
+                            : "text-zinc-400 hover:text-zinc-200"
+                        }`}
+                      >
+                        <Code2 className="h-3 w-3" />
+                        Src
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSplitMode("reading")}
+                        className={`flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 transition ${
+                          splitMode === "reading"
+                            ? "bg-orange-600/30 text-orange-200"
+                            : "text-zinc-400 hover:text-zinc-200"
+                        }`}
+                      >
+                        <BookOpen className="h-3 w-3" />
+                        Read
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setSplitPath(null)}
+                      title="Close split view"
+                      className="cursor-pointer rounded p-1 text-zinc-500 hover:bg-white/10 hover:text-zinc-200"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="relative min-h-0 flex-1 overflow-hidden">
+                  {splitMode === "reading" ? (
+                    <ReadingView
+                      content={splitTab.content}
+                      onOpenWikilink={(t) => void handleOpenSplitWikilink(t)}
+                      onToggleCheckbox={(idx, checked) =>
+                        handleToggleReadingCheckboxFor(
+                          splitTab.path,
+                          splitTab.content,
+                          idx,
+                          checked,
+                        )
+                      }
+                    />
+                  ) : (
+                    <Editor
+                      docKey={`split:${splitTab.path}`}
+                      content={splitTab.content}
+                      mode={splitMode}
+                      notes={notes}
+                      onChange={(next) =>
+                        handleNoteContentChange(splitTab.path, next)
+                      }
+                      onOpenWikilink={(t) => void handleOpenSplitWikilink(t)}
+                    />
+                  )}
+                </div>
+              </div>
             )}
           </div>
         </main>
@@ -893,6 +1195,26 @@ export function App() {
         vaultPath={vaultPath}
         onClose={() => setSecretNotesOpen(false)}
         onVaultChanged={() => void refreshGitStatus(vaultPath)}
+      />
+
+      <HistoryModal
+        open={historyOpen}
+        vaultPath={vaultPath}
+        filePath={activePath}
+        onClose={() => setHistoryOpen(false)}
+        onRestoreVersion={handleRestoreHistoryVersion}
+      />
+
+      <TemplateModal
+        open={templateModalOpen}
+        vaultPath={vaultPath}
+        notes={notes}
+        onClose={() => setTemplateModalOpen(false)}
+        onCreateFromTemplate={handleCreateNote}
+        onVaultChanged={() => {
+          void refreshTree(vaultPath);
+          void refreshGitStatus(vaultPath);
+        }}
       />
 
       <SettingsModal

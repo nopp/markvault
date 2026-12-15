@@ -6,7 +6,7 @@
     <title>MarkVault — Local-First Markdown Notes with Native Git Sync</title>
     <meta
       name="description"
-      content="MarkVault is a fast, lightweight desktop Markdown notes app for macOS, Linux, and Windows with Live Preview, wikilinks & backlinks, native Git sync, AES-256 encrypted hidden notes, and encrypted backups."
+      content="MarkVault is a fast, lightweight desktop Markdown notes app for macOS, Linux, and Windows with Live Preview, Split View, visual Git diff history, wikilinks, tags, templates, native Git sync, and AES-256 encrypted hidden notes."
     />
     <meta property="og:title" content="MarkVault — Local-First Markdown Notes with Native Git Sync" />
     <meta
@@ -34,7 +34,7 @@
         <a href="#" class="brand">
           <img src="assets/logo.png" alt="MarkVault Logo" class="brand-logo" />
           <span class="brand-name">MarkVault</span>
-          <span class="version-pill" data-release-version>v0.2.2</span>
+          <span class="version-pill" data-release-version>v0.3.0</span>
         </a>
 
         <nav class="nav-links" aria-label="Main navigation">
@@ -70,7 +70,7 @@
             class="hero-badge"
           >
             <span class="dot"></span>
-            <span>Latest Release <strong data-release-version>v0.2.2</strong></span>
+            <span>Latest Release <strong data-release-version>v0.3.0</strong></span>
             <span class="sep">·</span>
             <span>macOS, Linux &amp; Windows</span>
           </a>
@@ -133,7 +133,7 @@
                 <span class="tl tl-green"></span>
               </div>
               <div class="window-title" id="showcase-caption">
-                MarkVault <span data-release-version>v0.2.2</span> — Live Preview, Wikilinks &amp; Backlinks
+                MarkVault <span data-release-version>v0.3.0</span> — Live Preview, Wikilinks &amp; Backlinks
               </div>
               <button type="button" class="window-expand" id="open-lightbox" title="Inspect full resolution">
                 Expand
@@ -190,9 +190,9 @@
               <div class="card-icon">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
               </div>
-              <h3>Live Preview, Source &amp; Reading</h3>
+              <h3>Live Preview &amp; Split View</h3>
               <p>
-                Powered by CodeMirror 6. Headings, bold, inline code, blockquotes, checkboxes, and wikilinks render inline while you write — move your cursor onto any line to edit raw Markdown, or cycle modes with <code>Ctrl/Cmd+E</code>.
+                Powered by CodeMirror 6. Headings, code, checkboxes, tags, and wikilinks render inline while you write. Cycle Live, Reading &amp; Source with <code>Ctrl/Cmd+E</code> or open two notes side-by-side in <strong>Split View</strong> (<code>Ctrl/Cmd+\</code>).
               </p>
             </article>
 
@@ -202,7 +202,17 @@
               </div>
               <h3>Native Git Sync &amp; Scheduling</h3>
               <p>
-                Uses your system <code>git</code> CLI and SSH keys. Safe <code>commit → pull --rebase → push</code> pipeline, conflict detection with one-click recovery, commit history, and scheduled auto-sync every <strong>5m, 15m, 30m, or 1h</strong>.
+                Uses your system <code>git</code> CLI and SSH keys. Safe <code>commit → pull --rebase → push</code> pipeline, conflict detection with one-click recovery, and scheduled auto-sync every <strong>5m, 15m, 30m, or 1h</strong>.
+              </p>
+            </article>
+
+            <article class="card">
+              <div class="card-icon">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+              </div>
+              <h3>Visual Note History &amp; Diff</h3>
+              <p>
+                Inspect every Git revision of the active note (<code>Ctrl/Cmd+Shift+G</code>). Browse colorized unified diffs or full file snapshots and restore any previous version with a single click.
               </p>
             </article>
 
@@ -220,9 +230,19 @@
               <div class="card-icon">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
               </div>
-              <h3>Wikilinks &amp; Backlinks</h3>
+              <h3>Wikilinks, Backlinks &amp; #Tags</h3>
               <p>
-                Connect thoughts with <code>[[Note]]</code> or <code>[[Folder/Note|Alias]]</code>. Fuzzy autocomplete activates as you type <code>[[</code>, clicking missing links creates them instantly, and a collapsible <strong>Backlinks</strong> bar tracks every incoming reference.
+                Connect thoughts with <code>[[Note]]</code> autocomplete and a collapsible <strong>Backlinks</strong> bar. Organize topics with inline <code>#tags</code> and jump straight to any occurrence from the dedicated <strong>Tags</strong> explorer.
+              </p>
+            </article>
+
+            <article class="card">
+              <div class="card-icon">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+              </div>
+              <h3>Templates &amp; Pinned Notes</h3>
+              <p>
+                Start fast with built-in Daily, Meeting, Spec, and ADR templates (<code>Ctrl/Cmd+Shift+N</code>) or save custom <code>Templates/*.md</code> with <code>{{date}}</code> &amp; <code>{{title}}</code> variables. Pin your most-used notes to the top of the sidebar.
               </p>
             </article>
 
@@ -240,9 +260,19 @@
               <div class="card-icon">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
               </div>
-              <h3>App Lock &amp; Instant Search</h3>
+              <h3>App Lock &amp; Privacy</h3>
               <p>
-                Optionally lock MarkVault on startup and after inactivity with an Argon2id-hashed password (<code>Ctrl/Cmd+L</code>). Jump anywhere with Quick Switcher (<code>Ctrl/Cmd+O</code>) and fast Rust full-text search (<code>Ctrl/Cmd+Shift+F</code>).
+                Optionally lock MarkVault on startup and after inactivity with an Argon2id-hashed password (<code>Ctrl/Cmd+L</code>). Zero accounts, zero analytics, and zero network calls beyond your own Git remote.
+              </p>
+            </article>
+
+            <article class="card">
+              <div class="card-icon">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              </div>
+              <h3>Instant Search &amp; Quick Switcher</h3>
+              <p>
+                Jump to any note or create one on the fly with Quick Switcher (<code>Ctrl/Cmd+O</code>), and run fast native Rust full-text search across your entire vault with <code>Ctrl/Cmd+Shift+F</code>.
               </p>
             </article>
           </div>
@@ -286,6 +316,8 @@
 │   └── <span class="t-file">Roadmap.md</span>
 ├── <span class="t-dir">Daily/</span>
 │   └── <span class="t-file">2026-12-15.md</span>
+├── <span class="t-dir">Templates/</span>                  <span class="t-note"># Custom reusable templates</span>
+│   └── <span class="t-file">Meeting.md</span>
 └── <span class="t-secret">.vault-secrets/</span>             <span class="t-badge">Hidden from tree &amp; search</span>
     └── <span class="t-secret">vault.mvsec</span>             <span class="t-badge">AES-256-GCM + Argon2id</span></code></pre>
             <div class="diagram-footer">
@@ -307,11 +339,13 @@
 
           <div class="shortcuts-grid">
             <div class="shortcut-row"><kbd>Ctrl/Cmd + O</kbd><span>Quick Switcher (find or create note)</span></div>
+            <div class="shortcut-row"><kbd>Ctrl/Cmd + Shift + N</kbd><span>Create note from template</span></div>
             <div class="shortcut-row"><kbd>Ctrl/Cmd + Shift + F</kbd><span>Full-text search across vault</span></div>
             <div class="shortcut-row"><kbd>Ctrl/Cmd + E</kbd><span>Cycle Live Preview / Reading / Source</span></div>
+            <div class="shortcut-row"><kbd>Ctrl/Cmd + \</kbd><span>Toggle side-by-side Split View</span></div>
+            <div class="shortcut-row"><kbd>Ctrl/Cmd + Shift + G</kbd><span>Visual Git History &amp; Diff for note</span></div>
             <div class="shortcut-row"><kbd>Ctrl/Cmd + Shift + S</kbd><span>Sync vault with Git immediately</span></div>
             <div class="shortcut-row"><kbd>Ctrl/Cmd + Shift + H</kbd><span>Open Hidden Encrypted Notes</span></div>
-            <div class="shortcut-row"><kbd>Ctrl/Cmd + ,</kbd><span>Settings (Schedule, Backup, Security)</span></div>
             <div class="shortcut-row"><kbd>Ctrl/Cmd + L</kbd><span>Lock MarkVault immediately</span></div>
             <div class="shortcut-row"><kbd>Ctrl/Cmd + K</kbd><span>Insert or wrap [[wikilink]]</span></div>
           </div>
@@ -323,7 +357,7 @@
         <div class="container">
           <div class="section-header">
             <span class="eyebrow">Download</span>
-            <h2>Get MarkVault <span data-release-version>v0.2.2</span></h2>
+            <h2>Get MarkVault <span data-release-version>v0.3.0</span></h2>
             <p>
               Native desktop installers built automatically via GitHub Actions. Always inspectable, always free for personal &amp; noncommercial use.
             </p>

@@ -27,9 +27,16 @@ export interface GitFileChange {
 }
 
 export interface GitCommitInfo {
+  fullHash: string;
   hash: string;
   date: string;
   message: string;
+}
+
+export interface GitFileDiff {
+  commitHash: string;
+  diff: string;
+  contentAtCommit: string;
 }
 
 export interface GitStatus {
@@ -111,4 +118,16 @@ export interface BacklinkMatch {
   name: string;
   lineNumber: number;
   lineText: string;
+}
+
+export interface TagFileRef {
+  path: string;
+  name: string;
+  lineNumber: number;
+}
+
+export interface TagSummary {
+  tag: string;
+  count: number;
+  files: TagFileRef[];
 }

@@ -1,4 +1,4 @@
-import { BookOpen, Code2, Eye, Plus, X } from "lucide-react";
+import { BookOpen, Code2, Columns2, Eye, History, Plus, X } from "lucide-react";
 import type { EditorMode, OpenTab } from "../types";
 import { stripMarkdownExt } from "../lib/wikilinks";
 
@@ -6,20 +6,28 @@ interface TabBarProps {
   tabs: OpenTab[];
   activePath: string | null;
   mode: EditorMode;
+  splitOpen: boolean;
+  canShowHistory: boolean;
   onSelectTab: (path: string) => void;
   onCloseTab: (path: string) => void;
   onNewNote: () => void;
   onChangeMode: (mode: EditorMode) => void;
+  onToggleSplit: () => void;
+  onOpenHistory: () => void;
 }
 
 export function TabBar({
   tabs,
   activePath,
   mode,
+  splitOpen,
+  canShowHistory,
   onSelectTab,
   onCloseTab,
   onNewNote,
   onChangeMode,
+  onToggleSplit,
+  onOpenHistory,
 }: TabBarProps) {
   return (
     <div className="flex h-10 shrink-0 items-center justify-between border-b border-[#2a2a30] bg-[#18181b] px-2">
@@ -71,12 +79,39 @@ export function TabBar({
         </button>
       </div>
 
-      {/* Mode Switcher */}
+      {/* Actions + Mode Switcher */}
       {activePath && (
-        <div
-          className="ml-2 flex shrink-0 items-center rounded-md border border-[#2d2d34] bg-[#141417] p-0.5 text-[11px]"
-          title="Switch editor mode (Ctrl/Cmd+E)"
-        >
+        <div className="ml-2 flex shrink-0 items-center gap-1.5">
+          {canShowHistory && (
+            <button
+              type="button"
+              onClick={onOpenHistory}
+              title="Note History & Visual Diff (Ctrl/Cmd+Shift+G)"
+              className="flex cursor-pointer items-center gap-1 rounded-md border border-[#2d2d34] bg-[#141417] px-2 py-1 text-[11px] text-zinc-400 transition hover:border-zinc-600 hover:text-zinc-100"
+            >
+              <History className="h-3 w-3 text-orange-400" />
+              <span className="hidden lg:inline">History</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onToggleSplit}
+            title="Toggle Split View (Ctrl/Cmd+\)"
+            className={`flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[11px] transition ${
+              splitOpen
+                ? "border-orange-500/50 bg-orange-600/20 text-orange-200"
+                : "border-[#2d2d34] bg-[#141417] text-zinc-400 hover:border-zinc-600 hover:text-zinc-100"
+            }`}
+          >
+            <Columns2 className="h-3 w-3" />
+            <span className="hidden lg:inline">Split</span>
+          </button>
+
+          <div
+            className="flex shrink-0 items-center rounded-md border border-[#2d2d34] bg-[#141417] p-0.5 text-[11px]"
+            title="Switch editor mode (Ctrl/Cmd+E)"
+          >
           <button
             type="button"
             onClick={() => onChangeMode("live")}
@@ -113,6 +148,7 @@ export function TabBar({
             <BookOpen className="h-3 w-3" />
             <span>Read</span>
           </button>
+          </div>
         </div>
       )}
     </div>

@@ -6,12 +6,14 @@ import type {
   BackupResult,
   FileNode,
   GitCommitInfo,
+  GitFileDiff,
   GitStatus,
   GitSyncResult,
   LockStatus,
   RestoreResult,
   SearchMatch,
   SecretNote,
+  TagSummary,
 } from "../types";
 
 export function isTauriRuntime(): boolean {
@@ -303,12 +305,68 @@ export async function gitRecentCommits(
 ): Promise<GitCommitInfo[]> {
   if (!isTauriRuntime()) {
     return [
-      { hash: "9f4c2a1", date: "12 minutes ago", message: "vault sync: 2026-12-15 14:40:12" },
-      { hash: "4b8e110", date: "2 hours ago", message: "Update Architecture & Roadmap notes" },
-      { hash: "d2a7f03", date: "yesterday", message: "vault sync: 2026-12-14 21:15:44" },
+      { fullHash: "9f4c2a1000000000", hash: "9f4c2a1", date: "12 minutes ago", message: "vault sync: 2026-12-15 14:40:12" },
+      { fullHash: "4b8e110000000000", hash: "4b8e110", date: "2 hours ago", message: "Update Architecture & Roadmap notes" },
+      { fullHash: "d2a7f03000000000", hash: "d2a7f03", date: "yesterday", message: "vault sync: 2026-12-14 21:15:44" },
     ];
   }
   return invoke<GitCommitInfo[]>("git_recent_commits", { vaultPath, limit });
+}
+
+export async function gitFileHistory(
+  vaultPath: string,
+  relPath: string,
+  limit = 30,
+): Promise<GitCommitInfo[]> {
+  if (!isTauriRuntime()) {
+    return gitRecentCommits(vaultPath, limit);
+  }
+  return invoke<GitCommitInfo[]>("git_file_history", {
+    vaultPath,
+    relPath,
+    limit,
+  });
+}
+
+export async function gitFileDiff(
+  vaultPath: string,
+  relPath: string,
+  commitHash: string,
+): Promise<GitFileDiff> {
+  if (!isTauriRuntime()) {
+    const content = demoFiles[relPath] ?? "";
+    return {
+      commitHash,
+      diff: `--- a/${relPath}\n+++ b/${relPath}\n@@ -1,3 +1,5 @@\n # Demo Diff\n-Old line\n+Updated line in ${commitHash.slice(0, 7)}\n`,
+      contentAtCommit: content,
+    };
+  }
+  return invoke<GitFileDiff>("git_file_diff", {
+    vaultPath,
+    relPath,
+    commitHash,
+  });
+}
+
+export async function listVaultTags(vaultPath: string): Promise<TagSummary[]> {
+  if (!isTauriRuntime()) {
+    return [
+      {
+        tag: "roadmap",
+        count: 2,
+        files: [
+          { path: "Projects/Roadmap.md", name: "Roadmap.md", lineNumber: 1 },
+          { path: "Welcome.md", name: "Welcome.md", lineNumber: 12 },
+        ],
+      },
+      {
+        tag: "architecture",
+        count: 1,
+        files: [{ path: "Architecture.md", name: "Architecture.md", lineNumber: 1 }],
+      },
+    ];
+  }
+  return invoke<TagSummary[]>("list_vault_tags", { vaultPath });
 }
 
 // --- App Lock / Security ---

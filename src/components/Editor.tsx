@@ -412,6 +412,27 @@ function buildLivePreviewDecorations(
           deco: Decoration.mark({ class: "cm-mv-italic" }),
         });
       }
+
+      // Inline #tags (avoiding headings, hex colors, and URL anchors)
+      if (!headingMatch) {
+        const tagRegex = /(^|[\s([,;:])(#[A-Za-z\u00C0-\u024F][A-Za-z0-9\u00C0-\u024F_/-]*)/g;
+        while ((m = tagRegex.exec(text)) !== null) {
+          const prefixLen = m[1].length;
+          const mFrom = line.from + m.index + prefixLen;
+          const mTo = mFrom + m[2].length;
+          const tagBody = m[2].slice(1);
+          const isHexColor =
+            (tagBody.length === 3 || tagBody.length === 6 || tagBody.length === 8) &&
+            /^[0-9a-fA-F]+$/.test(tagBody) &&
+            /\d/.test(tagBody);
+          if (isHexColor || overlapsReplaced(mFrom, mTo)) continue;
+          items.push({
+            from: mFrom,
+            to: mTo,
+            deco: Decoration.mark({ class: "cm-mv-tag" }),
+          });
+        }
+      }
     }
   }
 

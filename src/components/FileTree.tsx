@@ -7,6 +7,7 @@ import {
   Folder,
   FolderOpen,
   Pencil,
+  Pin,
   Trash2,
 } from "lucide-react";
 import type { FileNode } from "../types";
@@ -17,9 +18,11 @@ interface FileTreeProps {
   activePath: string | null;
   dirtyPaths: Set<string>;
   conflictedPaths: Set<string>;
+  pinnedPaths: Set<string>;
   expandedFolders: Set<string>;
   onToggleFolder: (path: string) => void;
   onOpenNote: (path: string) => void;
+  onTogglePin: (path: string) => void;
   onStartCreateInFolder: (folderPath: string) => void;
   onRename: (oldPath: string, newPath: string) => Promise<void>;
   onDelete: (path: string, isDir: boolean) => Promise<void>;
@@ -31,9 +34,11 @@ export function FileTree({
   activePath,
   dirtyPaths,
   conflictedPaths,
+  pinnedPaths,
   expandedFolders,
   onToggleFolder,
   onOpenNote,
+  onTogglePin,
   onStartCreateInFolder,
   onRename,
   onDelete,
@@ -160,6 +165,23 @@ export function FileTree({
 
               {!isRenaming && !isConfirmingDelete && (
                 <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100">
+                  {!node.isDir && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onTogglePin(node.path);
+                      }}
+                      title={pinnedPaths.has(node.path) ? "Unpin note" : "Pin note"}
+                      className={`cursor-pointer rounded p-1 hover:bg-white/10 ${
+                        pinnedPaths.has(node.path)
+                          ? "text-orange-400"
+                          : "text-zinc-400 hover:text-zinc-100"
+                      }`}
+                    >
+                      <Pin className="h-3 w-3" />
+                    </button>
+                  )}
                   {node.isDir && (
                     <button
                       type="button"
@@ -231,9 +253,11 @@ export function FileTree({
                 activePath={activePath}
                 dirtyPaths={dirtyPaths}
                 conflictedPaths={conflictedPaths}
+                pinnedPaths={pinnedPaths}
                 expandedFolders={expandedFolders}
                 onToggleFolder={onToggleFolder}
                 onOpenNote={onOpenNote}
+                onTogglePin={onTogglePin}
                 onStartCreateInFolder={onStartCreateInFolder}
                 onRename={onRename}
                 onDelete={onDelete}
