@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, FileText, Link2 } from "lucide-react";
 import type { BacklinkMatch } from "../types";
-import { findBacklinks } from "../lib/api";
+import { findBacklinks, getDemoSnapshot, isTauriRuntime } from "../lib/api";
 import { stripMarkdownExt } from "../lib/wikilinks";
 
 interface BacklinksBarProps {
@@ -17,8 +17,14 @@ export function BacklinksBar({
   refreshToken,
   onOpenBacklink,
 }: BacklinksBarProps) {
-  const [backlinks, setBacklinks] = useState<BacklinkMatch[]>([]);
-  const [expanded, setExpanded] = useState(false);
+  const isEditorPreview =
+    !isTauriRuntime() &&
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("preview") === "editor";
+  const [backlinks, setBacklinks] = useState<BacklinkMatch[]>(() =>
+    isEditorPreview ? getDemoSnapshot().backlinks : [],
+  );
+  const [expanded, setExpanded] = useState(isEditorPreview);
 
   useEffect(() => {
     let cancelled = false;

@@ -22,39 +22,51 @@ export function isTauriRuntime(): boolean {
 const demoFiles: Record<string, string> = {
   "Welcome.md": `# Welcome to MarkVault
 
-MarkVault is a fast, local-first Markdown notes app built with **Tauri + Rust + CodeMirror 6**, synced directly via **Git**.
+MarkVault is a fast, **local-first** Markdown notes app built with **Tauri v2 + Rust + CodeMirror 6**, synced directly via **Git** — with zero third-party cloud lock-in.
 
-## Features
-- [x] **Live Preview** (move cursor onto a line to edit raw Markdown, press \`Ctrl/Cmd+E\` to switch modes)
-- [x] Clickable [[Getting Started|wikilinks]] with \`[[\` autocomplete
-- [x] Quick Switcher (\`Ctrl/Cmd+O\`) and Vault Search (\`Ctrl/Cmd+Shift+F\`)
-- [x] Native Git sync (\`Ctrl/Cmd+Shift+S\`) with conflict detection
+## Core Highlights
+- [x] **Live Preview** — rich formatting inline; click any line to edit raw Markdown (\`Ctrl/Cmd+E\`)
+- [x] Clickable [[Architecture|wikilinks]] with \`[[\` autocomplete and automatic **Backlinks**
+- [x] Native **Git Sync** (\`Ctrl/Cmd+Shift+S\`) with 5m / 15m / 30m / 1h schedule
+- [x] **Hidden Encrypted Notes** (\`Ctrl/Cmd+Shift+H\`) protected by AES-256-GCM + Argon2id
+- [x] One-click **Backup & Restore** (\`.zip\` or encrypted \`.mvbackup\`)
 
-> Tip: Open any local folder using the Vault button in the sidebar when running inside the Tauri desktop app.
+> All your regular notes stay plain \`.md\` files on disk, while sensitive notes live encrypted in \`.vault-secrets/vault.mvsec\`.
+
+## Quick Links
+- Review [[Projects/Roadmap|v0.2.0 Roadmap]]
+- Check [[Daily/2026-12-15|Today's Daily Note]]
 `,
-  "Getting Started.md": `# Getting Started
+  "Architecture.md": `# Architecture
 
-Welcome! You navigated here via a wikilink from [[Welcome]].
+Connected from [[Welcome]] and [[Projects/Roadmap]].
 
-## Useful Shortcuts
-| Shortcut | Action |
-| --- | --- |
-| \`Ctrl/Cmd + O\` | Quick Switcher (open or create note) |
-| \`Ctrl/Cmd + Shift + F\` | Search across all notes |
-| \`Ctrl/Cmd + E\` | Cycle Live Preview / Source / Reading |
-| \`Ctrl/Cmd + S\` | Save current note |
-| \`Ctrl/Cmd + Shift + S\` | Sync vault with Git |
-| \`Ctrl/Cmd + N\` | New note |
+## Stack
+- **Backend:** Native Rust (Tauri v2) handling filesystem, full-text search, Git CLI, Argon2id, and AES-256-GCM
+- **Editor:** CodeMirror 6 with custom Live Preview decorations & wikilink autocomplete
+- **Sync:** Your own SSH key + private GitHub repository
 
-Try typing \`[[\` anywhere below to link or create a new note!
+\`\`\`bash
+# Safe sync pipeline executed locally
+git add -A && git commit && git pull --rebase --autostash && git push
+\`\`\`
 `,
-  "Projects/Roadmap.md": `# Roadmap
+  "Projects/Roadmap.md": `# v0.2.0 Roadmap
 
-- [x] Vault file tree & tabs
-- [x] Live Preview editor
-- [x] Git sync with rebase & conflict alerts
-- [ ] Clipboard image pasting
-- [ ] Backlinks panel
+Linked from [[Welcome]].
+
+- [x] Vault file tree, tabs & Quick Switcher (\`Ctrl/Cmd+O\`)
+- [x] Live Preview, Source & Reading modes
+- [x] Native Git sync with conflict recovery & scheduling
+- [x] Encrypted Backup / Restore (\`.mvbackup\` / \`.zip\`)
+- [x] Hidden Encrypted Notes (AES-256-GCM)
+- [x] Bidirectional [[Architecture|Wikilinks]] & Backlinks
+`,
+  "Daily/2026-12-15.md": `# 2026-12-15
+
+- [x] Tested MarkVault v0.2.0 on macOS & Fedora Linux
+- [x] Synced vault with [[Welcome]] and [[Projects/Roadmap]]
+- [ ] Publish product landing page on GitHub Pages
 `,
 };
 
@@ -222,13 +234,16 @@ export async function gitStatus(vaultPath: string): Promise<GitStatus> {
       gitAvailable: true,
       isRepo: true,
       branch: "main",
-      remoteUrl: "git@github.com:user/vault-demo.git",
-      ahead: 0,
+      remoteUrl: "git@github.com:nopp/personal-vault.git",
+      ahead: 1,
       behind: 0,
-      changedFiles: [],
+      changedFiles: [
+        { path: "Daily/2026-12-15.md", status: "modified" },
+        { path: ".vault-secrets/vault.mvsec", status: "modified" },
+      ],
       conflictedFiles: [],
       isRebasing: false,
-      lastCommit: "a1b2c3d demo commit (just now)",
+      lastCommit: "9f4c2a1 vault sync: 2026-12-15 14:40 (12 minutes ago)",
     };
   }
   return invoke<GitStatus>("git_status", { vaultPath });
@@ -287,7 +302,11 @@ export async function gitRecentCommits(
   limit = 12,
 ): Promise<GitCommitInfo[]> {
   if (!isTauriRuntime()) {
-    return [{ hash: "a1b2c3d", date: "just now", message: "vault sync: demo" }];
+    return [
+      { hash: "9f4c2a1", date: "12 minutes ago", message: "vault sync: 2026-12-15 14:40:12" },
+      { hash: "4b8e110", date: "2 hours ago", message: "Update Architecture & Roadmap notes" },
+      { hash: "d2a7f03", date: "yesterday", message: "vault sync: 2026-12-14 21:15:44" },
+    ];
   }
   return invoke<GitCommitInfo[]>("git_recent_commits", { vaultPath, limit });
 }
@@ -448,8 +467,27 @@ export async function findBacklinks(
 
 // --- Hidden Encrypted Secret Notes ---
 
-let demoSecretNotes: SecretNote[] | null = null;
-let demoSecretPassword: string | null = null;
+let demoSecretNotes: SecretNote[] | null = [
+  {
+    id: "sec_demo_1",
+    title: "Recovery Codes & Keys",
+    content: `# Encrypted Recovery Codes\n\nGitHub 2FA Backup:\n  - 7491-2834-A9F2\n  - 5104-8821-C3D7\n\nSSH Hardware Key PIN:\n  - Stored in YubiKey Slot #2\n\nAll content & titles are encrypted with AES-256-GCM + Argon2id\nand synced safely as .vault-secrets/vault.mvsec.`,
+    updatedAt: "2026-12-15T14:30:00Z",
+  },
+  {
+    id: "sec_demo_2",
+    title: "Server Credentials",
+    content: `# Home Lab\n\nProxmox Cluster: 10.0.10.2\nWireGuard Peer Key: [REDACTED]`,
+    updatedAt: "2026-12-14T19:10:00Z",
+  },
+  {
+    id: "sec_demo_3",
+    title: "Personal Journal (Private)",
+    content: `# Private Notes\n\nNever visible in the file tree, Quick Switcher, or vault search.`,
+    updatedAt: "2026-12-12T09:00:00Z",
+  },
+];
+let demoSecretPassword: string | null = "demo";
 
 export async function hasSecretVault(vaultPath: string): Promise<boolean> {
   if (!isTauriRuntime()) {
@@ -482,6 +520,63 @@ export async function saveSecretNotes(
     return;
   }
   return invoke<void>("save_secret_notes", { vaultPath, password, notes });
+}
+
+export function getDemoSnapshot() {
+  return {
+    tree: buildDemoTree(),
+    tabs: [
+      {
+        path: "Architecture.md",
+        name: "Architecture.md",
+        content: demoFiles["Architecture.md"],
+        savedContent: demoFiles["Architecture.md"],
+      },
+      {
+        path: "Welcome.md",
+        name: "Welcome.md",
+        content: demoFiles["Welcome.md"],
+        savedContent: demoFiles["Welcome.md"],
+      },
+    ],
+    activePath: "Welcome.md",
+    git: {
+      gitAvailable: true,
+      isRepo: true,
+      branch: "main",
+      remoteUrl: "git@github.com:nopp/personal-vault.git",
+      ahead: 1,
+      behind: 0,
+      changedFiles: [
+        { path: "Daily/2026-12-15.md", status: "modified" },
+        { path: ".vault-secrets/vault.mvsec", status: "modified" },
+      ],
+      conflictedFiles: [],
+      isRebasing: false,
+      lastCommit: "9f4c2a1 vault sync: 2026-12-15 14:40 (12 minutes ago)",
+    } as GitStatus,
+    secretNotes: demoSecretNotes ?? [],
+    backlinks: [
+      {
+        path: "Architecture.md",
+        name: "Architecture.md",
+        lineNumber: 3,
+        lineText: "Connected from [[Welcome]] and [[Projects/Roadmap]].",
+      },
+      {
+        path: "Daily/2026-12-15.md",
+        name: "2026-12-15.md",
+        lineNumber: 4,
+        lineText: "- [x] Synced vault with [[Welcome]] and [[Projects/Roadmap]]",
+      },
+      {
+        path: "Projects/Roadmap.md",
+        name: "Roadmap.md",
+        lineNumber: 3,
+        lineText: "Linked from [[Welcome]].",
+      },
+    ] as BacklinkMatch[],
+  };
 }
 
 export async function changeSecretVaultPassword(

@@ -14,9 +14,11 @@ import {
   createFolder,
   createNote,
   deleteEntry,
+  getDemoSnapshot,
   getLockStatus,
   gitStatus,
   gitSync,
+  isTauriRuntime,
   listVaultTree,
   pickVaultFolder,
   readNote,
@@ -86,38 +88,61 @@ function loadSettings(): VaultSettings {
   }
 }
 
+function getBrowserPreviewMode(): string | null {
+  if (isTauriRuntime() || typeof window === "undefined") return null;
+  return new URLSearchParams(window.location.search).get("preview");
+}
+
 export function App() {
+  const previewMode = useMemo(() => getBrowserPreviewMode(), []);
+  const demoSnap = useMemo(
+    () => (previewMode ? getDemoSnapshot() : null),
+    [previewMode],
+  );
+
   const [vaultPath, setVaultPath] = useState<string | null>(() =>
-    localStorage.getItem(STORAGE_LAST_VAULT),
+    previewMode ? "/PersonalVault" : localStorage.getItem(STORAGE_LAST_VAULT),
   );
   const [recentVaults, setRecentVaults] = useState<string[]>(loadRecentVaults);
-  const [settings, setSettings] = useState<VaultSettings>(loadSettings);
+  const [settings, setSettings] = useState<VaultSettings>(() =>
+    previewMode
+      ? { autoSyncEnabled: true, autoSyncIntervalMinutes: 15, syncOnOpen: false }
+      : loadSettings(),
+  );
 
-  const [tree, setTree] = useState<FileNode[]>([]);
-  const [tabs, setTabs] = useState<OpenTab[]>([]);
-  const [activePath, setActivePath] = useState<string | null>(null);
+  const [tree, setTree] = useState<FileNode[]>(() => demoSnap?.tree ?? []);
+  const [tabs, setTabs] = useState<OpenTab[]>(() => demoSnap?.tabs ?? []);
+  const [activePath, setActivePath] = useState<string | null>(
+    () => demoSnap?.activePath ?? null,
+  );
   const [mode, setMode] = useState<EditorMode>("live");
   const [sidebarTab, setSidebarTab] = useState<"files" | "search">("files");
   const [searchFocusToken, setSearchFocusToken] = useState(0);
   const [jumpToLine, setJumpToLine] = useState<{ line: number; token: number } | null>(null);
 
   const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
-  const [gitModalOpen, setGitModalOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>("sync");
-  const [secretNotesOpen, setSecretNotesOpen] = useState(false);
+  const [gitModalOpen, setGitModalOpen] = useState(() => previewMode === "git");
+  const [settingsOpen, setSettingsOpen] = useState(() => previewMode === "backup");
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>(() =>
+    previewMode === "backup" ? "backup" : "sync",
+  );
+  const [secretNotesOpen, setSecretNotesOpen] = useState(
+    () => previewMode === "secrets",
+  );
   const [backlinksRefresh, setBacklinksRefresh] = useState(0);
 
-  const [lockReady, setLockReady] = useState(false);
+  const [lockReady, setLockReady] = useState(() => Boolean(previewMode));
   const [lockStatus, setLockStatus] = useState<LockStatus>({
-    enabled: false,
-    autoLockMinutes: 0,
+    enabled: Boolean(previewMode),
+    autoLockMinutes: 15,
   });
   const [isLocked, setIsLocked] = useState(false);
 
-  const [git, setGit] = useState<GitStatus | null>(null);
+  const [git, setGit] = useState<GitStatus | null>(() => demoSnap?.git ?? null);
   const [syncing, setSyncing] = useState(false);
-  const [lastSyncText, setLastSyncText] = useState<string | null>(null);
+  const [lastSyncText, setLastSyncText] = useState<string | null>(() =>
+    previewMode ? "Synced 14:40" : null,
+  );
   const [lastSyncResult, setLastSyncResult] = useState<GitSyncResult | null>(null);
   const [toast, setToast] = useState<{ kind: "info" | "error"; text: string } | null>(null);
 
@@ -136,6 +161,7 @@ export function App() {
 
   // Load App Lock status before showing any vault content
   useEffect(() => {
+    if (previewMode) return;
     let cancelled = false;
     getLockStatus()
       .then((status) => {
@@ -483,11 +509,11 @@ export function App() {
 
   // Load vault whenever vaultPath changes
   useEffect(() => {
-    if (!vaultPath) return;
+    if (!vaultPath || previewMode) return;
     rememberVault(vaultPath);
     setTabs([]);
     setActivePath(null);
-    setLastSyncText(null);
+    setLastSyncText(previewMode ? "Synced 14:40" : null);
     setLastSyncResult(null);
 
     let cancelled = false;
@@ -499,6 +525,10 @@ export function App() {
 
       const firstNotes = flattenNotes(loadedTree);
       if (firstNotes.length > 0) {
+        if (previewMode) {
+          const arch = firstNotes.find((n) => n.path === "Architecture.md");
+          if (arch) await openNote(arch.path);
+        }
         const preferred =
           firstNotes.find((n) => n.basename.toLowerCase() === "welcome") ??
           firstNotes.find((n) => n.basename.toLowerCase() === "readme") ??

@@ -54,7 +54,7 @@ export function Sidebar({
   onOpenSecretNotes,
 }: SidebarProps) {
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(
-    () => new Set(),
+    () => new Set(["Projects", "Daily"]),
   );
   const [creatingMode, setCreatingMode] = useState<null | {
     kind: "note" | "folder";

@@ -9,6 +9,12 @@
   </p>
 
   <p>
+    <a href="https://nopp.github.io/markvault/"><strong>Website &amp; Downloads</strong></a>
+    &nbsp;·&nbsp;
+    <a href="https://github.com/nopp/markvault/releases/latest"><strong>Latest Release</strong></a>
+  </p>
+
+  <p>
     <img src="https://img.shields.io/badge/macOS-Universal%20(.dmg)-ea580c?style=flat-square&logo=apple&logoColor=white" alt="macOS Universal" />
     <img src="https://img.shields.io/badge/Linux-.rpm%20%7C%20.deb%20%7C%20.AppImage-f97316?style=flat-square&logo=linux&logoColor=white" alt="Linux" />
     <img src="https://img.shields.io/badge/Tauri-v2-fb923c?style=flat-square&logo=tauri&logoColor=white" alt="Tauri v2" />

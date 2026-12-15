@@ -17,7 +17,9 @@ import {
 import type { SecretNote } from "../types";
 import {
   changeSecretVaultPassword,
+  getDemoSnapshot,
   hasSecretVault,
+  isTauriRuntime,
   saveSecretNotes,
   unlockSecretNotes,
 } from "../lib/api";
@@ -39,8 +41,14 @@ export function SecretNotesModal({
   onClose,
   onVaultChanged,
 }: SecretNotesModalProps) {
-  const [checking, setChecking] = useState(true);
-  const [exists, setExists] = useState(false);
+  const isSecretsPreview =
+    !isTauriRuntime() &&
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("preview") === "secrets";
+  const initialSecretNotes = isSecretsPreview ? getDemoSnapshot().secretNotes : [];
+
+  const [checking, setChecking] = useState(!isSecretsPreview);
+  const [exists, setExists] = useState(isSecretsPreview);
 
   // Unlock / setup form
   const [passwordInput, setPasswordInput] = useState("");
@@ -50,9 +58,13 @@ export function SecretNotesModal({
   const [error, setError] = useState<string | null>(null);
 
   // Decrypted in-memory state (wiped on lock/close)
-  const [unlockedPassword, setUnlockedPassword] = useState<string | null>(null);
-  const [notes, setNotes] = useState<SecretNote[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [unlockedPassword, setUnlockedPassword] = useState<string | null>(
+    isSecretsPreview ? "demo" : null,
+  );
+  const [notes, setNotes] = useState<SecretNote[]>(initialSecretNotes);
+  const [activeId, setActiveId] = useState<string | null>(
+    initialSecretNotes[0]?.id ?? null,
+  );
   const [dirty, setDirty] = useState(false);
   const [blurred, setBlurred] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -89,13 +101,26 @@ export function SecretNotesModal({
       return;
     }
 
+    if (isSecretsPreview) return;
     let cancelled = false;
     setChecking(true);
     setError(null);
     hasSecretVault(vaultPath)
-      .then((found) => {
+      .then(async (found) => {
+        if (cancelled) return;
+        setExists(found);
+        const autoPreview =
+          !isTauriRuntime() &&
+          new URLSearchParams(window.location.search).get("preview") === "secrets";
+        if (found && autoPreview) {
+          const decrypted = await unlockSecretNotes(vaultPath, "demo");
+          if (!cancelled) {
+            setUnlockedPassword("demo");
+            setNotes(decrypted);
+            setActiveId(decrypted[0]?.id ?? null);
+          }
+        }
         if (!cancelled) {
-          setExists(found);
           setChecking(false);
           window.setTimeout(() => pwdRef.current?.focus(), 30);
         }
