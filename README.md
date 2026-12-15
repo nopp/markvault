@@ -1,18 +1,35 @@
-# MarkVault
+<div align="center">
+  <img src="assets/logo.png" alt="MarkVault Logo" width="128" height="128" />
 
-An Obsidian-style Markdown desktop app for **macOS** and **Linux**, built with **Tauri v2 (Rust)**, **React**, **Tailwind CSS**, and **CodeMirror 6**, with native **Git sync** powered by your local `git` CLI and SSH/token credentials.
+  <h1>MarkVault</h1>
+
+  <p>
+    <strong>An Obsidian-style Markdown notes app with native Git sync</strong><br />
+    Built with Tauri v2 (Rust), React, Tailwind CSS, and CodeMirror 6 — fast, lightweight, and 100% under your control.
+  </p>
+
+  <p>
+    <img src="https://img.shields.io/badge/macOS-Universal%20(.dmg)-ea580c?style=flat-square&logo=apple&logoColor=white" alt="macOS Universal" />
+    <img src="https://img.shields.io/badge/Linux-.rpm%20%7C%20.deb%20%7C%20.AppImage-f97316?style=flat-square&logo=linux&logoColor=white" alt="Linux" />
+    <img src="https://img.shields.io/badge/Tauri-v2-fb923c?style=flat-square&logo=tauri&logoColor=white" alt="Tauri v2" />
+    <img src="https://img.shields.io/badge/Sync-Native%20Git-26262b?style=flat-square&logo=git&logoColor=f97316" alt="Git Sync" />
+  </p>
+</div>
+
+---
 
 ## Features
 
-- **Local Markdown Vault:** Open any folder on disk; create, rename, organize, and delete notes & folders.
-- **Live Preview + Source + Reading Modes:** Obsidian-like Live Preview (hides Markdown syntax off the active line, interactive task checkboxes, clickable wikilinks) with `Ctrl/Cmd+E` to cycle modes.
+- **Local Markdown Vault:** Open any local folder on disk; create, rename, organize, and delete notes & folders as plain `.md` files.
+- **Live Preview + Source + Reading Modes:** Clean Live Preview (hides Markdown syntax off the active line, interactive task checkboxes, clickable wikilinks) with `Ctrl/Cmd+E` to cycle modes.
 - **Wikilinks (`[[Note]]` / `[[Note|Alias]]`):** Autocomplete when typing `[[`, click to open, and auto-create missing notes.
 - **Quick Switcher (`Ctrl/Cmd+O`):** Fuzzy-find or create notes from anywhere.
-- **Full-Text Vault Search (`Ctrl/Cmd+Shift+F`):** Fast search executed in Rust with line jump.
+- **Full-Text Vault Search (`Ctrl/Cmd+Shift+F`):** Fast search executed in Rust with direct jump to the matched line.
 - **Native Git Sync (`Ctrl/Cmd+Shift+S` / `Ctrl/Cmd+G`):**
-  - Initialize Git repo with a sensible `.gitignore` and configure your GitHub remote.
+  - Uses your local `git` CLI and SSH/token credentials — zero third-party cloud lock-in.
+  - Initialize Git repo with a sensible `.gitignore` and configure your private GitHub remote directly from the UI.
   - Safe sync flow (`git add -A` → `git commit` → `git pull --rebase --autostash` → `git push`).
-  - Periodic background auto-sync & optional sync-on-open.
+  - Configurable periodic background auto-sync & optional sync-on-open.
   - Clear conflict detection, direct jump to conflicted notes, plus Continue/Abort Rebase controls.
 
 ## Shortcuts
@@ -29,7 +46,13 @@ An Obsidian-style Markdown desktop app for **macOS** and **Linux**, built with *
 | `Ctrl/Cmd + W` | Close current tab |
 | `Ctrl/Cmd + B` / `I` / `K` | Bold / Italic / Insert `[[wikilink]]` |
 
-## Prerequisites
+## Download Installers
+
+Pre-built installers for **macOS (Universal `.dmg`)** and **Linux (`.rpm`, `.deb`, `.AppImage`)** are published on the [Releases](https://github.com/nopp/markvault/releases) page via [`.github/workflows/release.yml`](.github/workflows/release.yml).
+
+> **macOS note (unsigned build):** On first launch of an unsigned `.dmg`, macOS Gatekeeper may warn about an unidentified developer. Run `xattr -cr /Applications/MarkVault.app` once (or right-click → Open).
+
+## Development & Building from Source
 
 ### Toolchain (`mise`)
 ```bash
@@ -46,13 +69,11 @@ sudo dnf install -y \
 ```
 
 ### macOS
-Install Xcode Command Line Tools:
 ```bash
 xcode-select --install
 ```
 
-## Development & Build
-
+### Run & Build
 ```bash
 # Install frontend dependencies
 npm install
@@ -60,7 +81,7 @@ npm install
 # Run full desktop app in dev mode (Tauri + Vite)
 npm run tauri dev
 
-# Build native installer/binary (.AppImage/.rpm on Linux, .app/.dmg on macOS)
+# Build native installer/binary (.AppImage/.rpm/.deb on Linux, .app/.dmg on macOS)
 npm run tauri build
 
 # Run frontend tests & typecheck
@@ -71,19 +92,9 @@ npm run build
 cd src-tauri && cargo test
 ```
 
-## Automated Installers (GitHub Actions)
-
-The workflow in [`.github/workflows/release.yml`](.github/workflows/release.yml) builds native installers for both platforms:
-
-- **macOS (Apple Silicon + Intel):** Universal `.dmg`
-- **Linux (x86_64):** `.rpm` (Fedora), `.deb` (Ubuntu/Debian), and `.AppImage`
-
-Trigger it either:
-1. **Automatically via a version tag** (creates a GitHub Release with all installers attached):
-   ```bash
-   git tag v0.1.0
-   git push origin v0.1.0
-   ```
-2. **Manually** via **GitHub → Actions → Build & Release Installers → Run workflow** (download installers from the workflow artifacts).
-
-> **macOS note (unsigned build):** On first launch of an unsigned `.dmg`, macOS Gatekeeper may warn about an unidentified developer. Run `xattr -cr /Applications/MarkVault.app` once (or right-click → Open).
+### Cutting a Release
+```bash
+git tag v0.1.2
+git push origin v0.1.2
+```
+You can also trigger a build manually via **GitHub → Actions → Build & Release Installers → Run workflow**.

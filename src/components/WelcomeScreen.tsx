@@ -1,4 +1,4 @@
-import { FolderOpen, GitBranch, Sparkles } from "lucide-react";
+import { FolderOpen, GitBranch } from "lucide-react";
 import { isTauriRuntime } from "../lib/api";
 
 interface WelcomeScreenProps {
@@ -17,10 +17,12 @@ export function WelcomeScreen({
   return (
     <div className="flex h-full w-full items-center justify-center bg-[#18181b] p-6">
       <div className="w-full max-w-md rounded-2xl border border-[#2e2e36] bg-[#1e1e23] p-8 shadow-2xl">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-600/20 text-orange-400 ring-1 ring-orange-500/30">
-            <Sparkles className="h-6 w-6" />
-          </div>
+        <div className="mb-6 flex items-center gap-3.5">
+          <img
+            src="/logo.png"
+            alt="MarkVault"
+            className="h-12 w-12 shrink-0 rounded-xl shadow-lg"
+          />
           <div>
             <h1 className="text-xl font-semibold text-zinc-100">MarkVault</h1>
             <p className="text-xs text-zinc-400">
