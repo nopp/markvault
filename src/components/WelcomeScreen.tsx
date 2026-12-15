@@ -24,7 +24,12 @@ export function WelcomeScreen({
             className="h-12 w-12 shrink-0 rounded-xl shadow-lg"
           />
           <div>
-            <h1 className="text-xl font-semibold text-zinc-100">MarkVault</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl font-semibold text-zinc-100">MarkVault</h1>
+              <span className="rounded bg-orange-500/15 px-1.5 py-0.5 font-mono text-[11px] text-orange-300 ring-1 ring-orange-500/30">
+                v{__APP_VERSION__}
+              </span>
+            </div>
             <p className="text-xs text-zinc-400">
               Markdown notes with native Git sync
             </p>

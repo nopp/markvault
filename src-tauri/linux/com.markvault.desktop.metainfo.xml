@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.markvault.desktop</id>
+  <name>MarkVault</name>
+  <summary>A fast, local-first Markdown notes app with native Git sync</summary>
+  <metadata_license>FSFAP</metadata_license>
+  <project_license>PolyForm-Noncommercial-1.0.0</project_license>
+  <description>
+    <p>
+      MarkVault is a fast, local-first Markdown notes app built with Tauri, Rust, and CodeMirror 6, featuring Live Preview, wikilinks, full-text vault search, and native Git synchronization.
+    </p>
+  </description>
+  <launchable type="desktop-id">MarkVault.desktop</launchable>
+  <icon type="stock">markvault</icon>
+  <url type="homepage">https://github.com/nopp/markvault</url>
+  <categories>
+    <category>Office</category>
+    <category>Utility</category>
+  </categories>
+</component>

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Categories=Office;Utility;TextEditor;
+Comment={{comment}}
+Exec={{exec}}{{exec_arg}}
+Icon={{icon}}
+Name={{name}}
+StartupNotify=true
+StartupWMClass=MarkVault
+Terminal=false
+Type=Application

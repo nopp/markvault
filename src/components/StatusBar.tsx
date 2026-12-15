@@ -112,7 +112,7 @@ export function StatusBar({
         )}
       </div>
 
-      {/* Right: Note stats & mode */}
+      {/* Right: Note stats, mode & version */}
       <div className="flex items-center gap-3 text-zinc-500">
         {activeContent !== null && (
           <>
@@ -127,6 +127,9 @@ export function StatusBar({
             </span>
           </>
         )}
+        <span className="font-mono text-[10px] text-zinc-500" title="MarkVault version">
+          v{__APP_VERSION__}
+        </span>
       </div>
     </footer>
   );

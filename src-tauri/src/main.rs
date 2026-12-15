@@ -2,6 +2,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 #[cfg(target_os = "linux")]
+fn configure_linux_desktop_identity() {
+    // Match `/usr/share/applications/MarkVault.desktop` so GNOME Wayland and XWayland
+    // resolve the running window icon in the dock/taskbar.
+    glib::set_prgname(Some("MarkVault"));
+    glib::set_application_name("MarkVault");
+}
+
+#[cfg(target_os = "linux")]
 fn configure_linux_appimage_env() {
     // Only adjust environment when running inside an AppImage bundle.
     // Native .rpm/.deb packages use the host's GTK3/WebKitGTK libraries directly.
@@ -34,7 +42,10 @@ fn configure_linux_appimage_env() {
 
 fn main() {
     #[cfg(target_os = "linux")]
-    configure_linux_appimage_env();
+    {
+        configure_linux_appimage_env();
+        configure_linux_desktop_identity();
+    }
 
     markvault_lib::run()
 }
