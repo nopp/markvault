@@ -145,7 +145,7 @@ export function SettingsModal({
       }
     }
 
-    const vaultName = (vaultPath.split("/").filter(Boolean).pop() || "vault")
+    const vaultName = (vaultPath.split(/[/\\]/).filter(Boolean).pop() || "vault")
       .replace(/[^a-zA-Z0-9_-]+/g, "-");
     const dateStamp = new Date().toISOString().slice(0, 10);
     const ext = encryptBackup ? "mvbackup" : "zip";
@@ -589,7 +589,7 @@ export function SettingsModal({
                   <div className="space-y-3 rounded-lg border border-[#32323a] bg-[#131317] p-3 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate font-mono text-zinc-200">
-                        {restoreFile.path.split("/").pop()}
+                        {restoreFile.path.split(/[/\\]/).pop()}
                       </span>
                       <span
                         className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${

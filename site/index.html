@@ -6,7 +6,7 @@
     <title>MarkVault — Local-First Markdown Notes with Native Git Sync</title>
     <meta
       name="description"
-      content="MarkVault is a fast, lightweight desktop Markdown notes app for macOS and Linux with Live Preview, wikilinks & backlinks, native Git sync, AES-256 encrypted hidden notes, and encrypted backups."
+      content="MarkVault is a fast, lightweight desktop Markdown notes app for macOS, Linux, and Windows with Live Preview, wikilinks & backlinks, native Git sync, AES-256 encrypted hidden notes, and encrypted backups."
     />
     <meta property="og:title" content="MarkVault — Local-First Markdown Notes with Native Git Sync" />
     <meta
@@ -34,7 +34,7 @@
         <a href="#" class="brand">
           <img src="assets/logo.png" alt="MarkVault Logo" class="brand-logo" />
           <span class="brand-name">MarkVault</span>
-          <span class="version-pill" data-release-version>v0.2.0</span>
+          <span class="version-pill" data-release-version>v0.2.2</span>
         </a>
 
         <nav class="nav-links" aria-label="Main navigation">
@@ -70,9 +70,9 @@
             class="hero-badge"
           >
             <span class="dot"></span>
-            <span>Latest Release <strong data-release-version>v0.2.0</strong></span>
+            <span>Latest Release <strong data-release-version>v0.2.2</strong></span>
             <span class="sep">·</span>
-            <span>macOS &amp; Linux</span>
+            <span>macOS, Linux &amp; Windows</span>
           </a>
 
           <h1 class="hero-title">
@@ -81,7 +81,7 @@
           </h1>
 
           <p class="hero-subtitle">
-            Keep every note as plain <code>.md</code> files on your machine, sync seamlessly across macOS and Linux using your private Git repository, and lock sensitive notes with AES-256-GCM encryption.
+            Keep every note as plain <code>.md</code> files on your machine, sync seamlessly across macOS, Linux, and Windows using your private Git repository, and lock sensitive notes with AES-256-GCM encryption.
           </p>
 
           <div class="hero-actions">
@@ -133,7 +133,7 @@
                 <span class="tl tl-green"></span>
               </div>
               <div class="window-title" id="showcase-caption">
-                MarkVault <span data-release-version>v0.2.0</span> — Live Preview, Wikilinks &amp; Backlinks
+                MarkVault <span data-release-version>v0.2.2</span> — Live Preview, Wikilinks &amp; Backlinks
               </div>
               <button type="button" class="window-expand" id="open-lightbox" title="Inspect full resolution">
                 Expand
@@ -289,9 +289,9 @@
 └── <span class="t-secret">.vault-secrets/</span>             <span class="t-badge">Hidden from tree &amp; search</span>
     └── <span class="t-secret">vault.mvsec</span>             <span class="t-badge">AES-256-GCM + Argon2id</span></code></pre>
             <div class="diagram-footer">
-              <span>macOS (Apple Silicon &amp; Intel)</span>
-              <span class="sync-arrow">⇄ Git SSH ⇄</span>
-              <span>Linux (Fedora / Debian / AppImage)</span>
+              <span>macOS · Linux · Windows</span>
+              <span class="sync-arrow">⇄ Private Git SSH ⇄</span>
+              <span>Always synced, always yours</span>
             </div>
           </div>
         </div>
@@ -323,7 +323,7 @@
         <div class="container">
           <div class="section-header">
             <span class="eyebrow">Download</span>
-            <h2>Get MarkVault <span data-release-version>v0.2.0</span></h2>
+            <h2>Get MarkVault <span data-release-version>v0.2.2</span></h2>
             <p>
               Native desktop installers built automatically via GitHub Actions. Always inspectable, always free for personal &amp; noncommercial use.
             </p>
@@ -415,6 +415,47 @@
                   <code>sudo dnf install ./MarkVault-*.rpm</code>
                   <button type="button" class="copy-btn" data-copy="sudo dnf install ./MarkVault-*.rpm">Copy</button>
                 </div>
+              </div>
+            </div>
+
+            <!-- Windows -->
+            <div class="download-card" id="card-windows">
+              <div class="download-head">
+                <div class="os-icon">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+                    <path d="M3 5.55 10.35 4.5v7.1H3V5.55Zm0 12.9 7.35 1.05v-7.05H3v6Zm8.25 1.18L21 21v-8.55h-9.75v7.18Zm0-15.26v7.23H21V3l-9.75 1.37Z" />
+                  </svg>
+                </div>
+                <div>
+                  <h3>Windows</h3>
+                  <p class="os-sub">Windows 10 &amp; 11 (x64 · WebView2)</p>
+                </div>
+              </div>
+
+              <div class="download-buttons">
+                <a
+                  id="dl-exe"
+                  href="https://github.com/nopp/markvault/releases/latest"
+                  class="btn btn-primary btn-block"
+                >
+                  <span>Windows Installer (.exe)</span>
+                  <span class="asset-size" data-size="exe"></span>
+                </a>
+                <a
+                  id="dl-msi"
+                  href="https://github.com/nopp/markvault/releases/latest"
+                  class="btn btn-secondary btn-block"
+                >
+                  <span>MSI Package (.msi)</span>
+                  <span class="asset-size" data-size="msi"></span>
+                </a>
+              </div>
+
+              <div class="install-note">
+                <div class="install-note-label">Notes for Windows</div>
+                <p class="install-hint">
+                  On SmartScreen warning, click <strong>More info → Run anyway</strong>. Install <a href="https://git-scm.com/download/win" target="_blank" rel="noopener noreferrer">Git for Windows</a> for Git sync.
+                </p>
               </div>
             </div>
           </div>

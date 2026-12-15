@@ -85,7 +85,7 @@ export function WelcomeScreen({
             </div>
             <div className="space-y-1">
               {recentVaults.map((vault) => {
-                const label = vault.split("/").filter(Boolean).pop() || vault;
+                const label = vault.split(/[/\\]/).filter(Boolean).pop() || vault;
                 return (
                   <button
                     key={vault}

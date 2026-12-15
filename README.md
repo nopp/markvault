@@ -17,7 +17,8 @@
   <p>
     <img src="https://img.shields.io/badge/macOS-Universal%20(.dmg)-ea580c?style=flat-square&logo=apple&logoColor=white" alt="macOS Universal" />
     <img src="https://img.shields.io/badge/Linux-.rpm%20%7C%20.deb%20%7C%20.AppImage-f97316?style=flat-square&logo=linux&logoColor=white" alt="Linux" />
-    <img src="https://img.shields.io/badge/Tauri-v2-fb923c?style=flat-square&logo=tauri&logoColor=white" alt="Tauri v2" />
+    <img src="https://img.shields.io/badge/Windows-.exe%20%7C%20.msi-fb923c?style=flat-square&logo=windows&logoColor=white" alt="Windows" />
+    <img src="https://img.shields.io/badge/Tauri-v2-26262b?style=flat-square&logo=tauri&logoColor=fb923c" alt="Tauri v2" />
     <img src="https://img.shields.io/badge/Sync-Native%20Git-26262b?style=flat-square&logo=git&logoColor=f97316" alt="Git Sync" />
     <img src="https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-ea580c?style=flat-square" alt="PolyForm Noncommercial 1.0.0" />
   </p>
@@ -61,9 +62,11 @@
 
 ## Download Installers
 
-Pre-built installers for **macOS (Universal `.dmg`)** and **Linux (`.rpm`, `.deb`, `.AppImage`)** are published on the [Releases](https://github.com/nopp/markvault/releases) page via [`.github/workflows/release.yml`](.github/workflows/release.yml).
+Pre-built installers for **macOS (Universal `.dmg`)**, **Linux (`.rpm`, `.deb`, `.AppImage`)**, and **Windows (`.exe` NSIS & `.msi`)** are published on the [Releases](https://github.com/nopp/markvault/releases) page via [`.github/workflows/release.yml`](.github/workflows/release.yml).
 
 > **macOS note (unsigned build):** On first launch of an unsigned `.dmg`, macOS Gatekeeper may warn about an unidentified developer. Run `xattr -cr /Applications/MarkVault.app` once (or right-click → Open).
+>
+> **Windows note (unsigned build):** On SmartScreen warning, click **More info → Run anyway**. Install [Git for Windows](https://git-scm.com/download/win) to enable Git sync.
 
 ## Development & Building from Source
 

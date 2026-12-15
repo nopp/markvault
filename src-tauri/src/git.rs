@@ -4,6 +4,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GitFileChange {
@@ -54,11 +60,16 @@ struct CmdOut {
 }
 
 fn run_git(vault_root: &Path, args: &[&str]) -> Result<CmdOut, String> {
-    let output = Command::new("git")
-        .args(args)
+    let mut cmd = Command::new("git");
+    cmd.args(args)
         .current_dir(vault_root)
         .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GIT_EDITOR", "true")
+        .env("GIT_EDITOR", "true");
+
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let output = cmd
         .output()
         .map_err(|e| format!("Failed to run git: {}", e))?;
 
@@ -70,9 +81,13 @@ fn run_git(vault_root: &Path, args: &[&str]) -> Result<CmdOut, String> {
 }
 
 fn is_git_available() -> bool {
-    Command::new("git")
-        .arg("--version")
-        .output()
+    let mut cmd = Command::new("git");
+    cmd.arg("--version");
+
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    cmd.output()
         .map(|o| o.status.success())
         .unwrap_or(false)
 }

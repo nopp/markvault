@@ -62,7 +62,7 @@ export function Sidebar({
   }>(null);
   const [newItemName, setNewItemName] = useState("");
 
-  const vaultName = vaultPath.split("/").filter(Boolean).pop() || "Vault";
+  const vaultName = vaultPath.split(/[/\\]/).filter(Boolean).pop() || "Vault";
 
   const toggleFolder = (path: string) => {
     setExpandedFolders((prev) => {

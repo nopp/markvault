@@ -25,7 +25,7 @@
     },
   };
 
-  let currentVersion = "v0.2.0";
+  let currentVersion = "v0.2.2";
   let currentShotKey = "editor";
 
   const showcaseImg = document.getElementById("showcase-img");
@@ -108,16 +108,21 @@
   // OS detection for hero CTA & download card highlight
   const ua = (navigator.userAgent || "").toLowerCase();
   const isMac = ua.includes("mac os") || ua.includes("macintosh");
+  const isWin = ua.includes("windows");
   const isLinux = ua.includes("linux") && !ua.includes("android");
 
   const heroCta = document.getElementById("hero-primary-cta");
   const heroCtaLabel = document.getElementById("hero-cta-label");
   const macCard = document.getElementById("card-macos");
   const linuxCard = document.getElementById("card-linux");
+  const winCard = document.getElementById("card-windows");
 
   if (isMac) {
     macCard?.classList.add("highlighted");
     if (heroCtaLabel) heroCtaLabel.textContent = "Download for macOS (.dmg)";
+  } else if (isWin) {
+    winCard?.classList.add("highlighted");
+    if (heroCtaLabel) heroCtaLabel.textContent = "Download for Windows (.exe)";
   } else if (isLinux) {
     linuxCard?.classList.add("highlighted");
     if (heroCtaLabel) heroCtaLabel.textContent = "Download for Linux";
@@ -150,6 +155,8 @@
         { id: "dl-rpm", key: "rpm", asset: findAsset(".rpm") },
         { id: "dl-deb", key: "deb", asset: findAsset(".deb") },
         { id: "dl-appimage", key: "appimage", asset: findAsset(".appimage") },
+        { id: "dl-exe", key: "exe", asset: findAsset(".exe") },
+        { id: "dl-msi", key: "msi", asset: findAsset(".msi") },
       ];
 
       map.forEach(({ id, key, asset }) => {
@@ -161,8 +168,11 @@
       });
 
       const dmgAsset = findAsset(".dmg");
+      const exeAsset = findAsset(".exe");
       if (isMac && dmgAsset && heroCta) {
         heroCta.href = dmgAsset.browser_download_url;
+      } else if (isWin && exeAsset && heroCta) {
+        heroCta.href = exeAsset.browser_download_url;
       }
     })
     .catch(() => {
