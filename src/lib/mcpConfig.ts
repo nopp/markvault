@@ -1,5 +1,20 @@
 import type { McpStatus } from "../types";
 
+export function parseWriteFoldersInput(raw: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(",")) {
+    const cleaned = part.trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(cleaned);
+    }
+  }
+  return out;
+}
+
 export function buildHttpClientConfig(status: McpStatus): string {
   const entry: Record<string, unknown> = {
     type: "http",
@@ -36,6 +51,12 @@ export function buildStdioClientConfig(
   const args = ["--mcp"];
   if (effectiveVault) {
     args.push("--vault", effectiveVault);
+  }
+  if (status.allowWrite) {
+    args.push("--allow-write");
+    if (status.allowedWriteFolders.length > 0) {
+      args.push("--write-folders", status.allowedWriteFolders.join(","));
+    }
   }
   return JSON.stringify(
     {

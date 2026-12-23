@@ -2,6 +2,20 @@
 
 All notable changes to MarkVault are documented in this file.
 
+## [v0.3.2] - 2026-12-23
+
+### Added
+- **Opt-In MCP Write Support for AI Project Memory (No Delete):**
+  - Read-only remains the default; enable write access under **Settings → MCP (AI)** (or pass `--allow-write` / `MARKVAULT_MCP_ALLOW_WRITE=1` in stdio mode).
+  - **4 safe write tools:** `create_note`, `append_to_note`, `update_note` (full content or targeted `find`/`replace`), and `create_folder`. Deletion is never exposed.
+  - **Optional folder-level write scope:** restrict AI writes to specific folders (e.g. `AI-Memory, Projects`) via the UI or `--write-folders` in stdio mode.
+  - **Live UI synchronization:** emits `mcp-vault-changed` Tauri events on HTTP writes to refresh the file tree, Git status, backlinks/tags, and clean open tabs in real time without overwriting unsaved local edits.
+  - Updated StatusBar badge (`MCP R/W` when write access is active), auto-generated Stdio snippets, and the product landing page.
+
+### Security
+- Hidden encrypted notes (`.vault-secrets/vault.mvsec`), dotfiles (`.git`, `.env`), non-Markdown extensions, and symlinks escaping the vault root remain strictly blocked for both reads and writes.
+- No delete or remove operation is exposed via MCP.
+
 ## [v0.3.1] - 2026-12-23
 
 ### Added

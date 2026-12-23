@@ -6,12 +6,12 @@
     <title>MarkVault — Local-First Markdown Notes with Native Git Sync</title>
     <meta
       name="description"
-      content="MarkVault is a fast, lightweight desktop Markdown notes app for macOS, Linux, and Windows with Live Preview, Split View, visual Git diff history, built-in read-only MCP server for AI assistants, wikilinks, tags, templates, native Git sync, and AES-256 encrypted hidden notes."
+      content="MarkVault is a fast, lightweight desktop Markdown notes app for macOS, Linux, and Windows with Live Preview, Split View, visual Git diff history, built-in MCP server for AI assistants (read-only by default, opt-in write with folder scope), wikilinks, tags, templates, native Git sync, and AES-256 encrypted hidden notes."
     />
     <meta property="og:title" content="MarkVault — Local-First Markdown Notes with Native Git Sync" />
     <meta
       property="og:description"
-      content="Plain Markdown notes on disk, native Git sync you actually control, built-in read-only MCP server for AI assistants, and AES-256-GCM encrypted hidden notes. Built with Tauri v2, Rust, and CodeMirror 6."
+      content="Plain Markdown notes on disk, native Git sync you actually control, built-in MCP server for AI assistants & project memory, and AES-256-GCM encrypted hidden notes. Built with Tauri v2, Rust, and CodeMirror 6."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://nopp.github.io/markvault/" />
@@ -34,7 +34,7 @@
         <a href="#" class="brand">
           <img src="assets/logo.png" alt="MarkVault Logo" class="brand-logo" />
           <span class="brand-name">MarkVault</span>
-          <span class="version-pill" data-release-version>v0.3.1</span>
+          <span class="version-pill" data-release-version>v0.3.2</span>
         </a>
 
         <nav class="nav-links" aria-label="Main navigation">
@@ -71,7 +71,7 @@
             class="hero-badge"
           >
             <span class="dot"></span>
-            <span>Latest Release <strong data-release-version>v0.3.1</strong></span>
+            <span>Latest Release <strong data-release-version>v0.3.2</strong></span>
             <span class="sep">·</span>
             <span>macOS, Linux &amp; Windows</span>
           </a>
@@ -82,7 +82,7 @@
           </h1>
 
           <p class="hero-subtitle">
-            Keep every note as plain <code>.md</code> files on your machine, sync seamlessly across macOS, Linux, and Windows using your private Git repository, connect AI assistants locally via the built-in read-only <strong>MCP server</strong>, and lock sensitive notes with AES-256-GCM encryption.
+            Keep every note as plain <code>.md</code> files on your machine, sync seamlessly across macOS, Linux, and Windows using your private Git repository, connect AI assistants locally via the built-in <strong>MCP server</strong> (read-only by default, opt-in folder-scoped writes), and lock sensitive notes with AES-256-GCM encryption.
           </p>
 
           <div class="hero-actions">
@@ -134,7 +134,7 @@
                 <span class="tl tl-green"></span>
               </div>
               <div class="window-title" id="showcase-caption">
-                MarkVault <span data-release-version>v0.3.1</span> — Live Preview, Wikilinks &amp; Backlinks
+                MarkVault <span data-release-version>v0.3.2</span> — Live Preview, Wikilinks &amp; Backlinks
               </div>
               <button type="button" class="window-expand" id="open-lightbox" title="Inspect full resolution">
                 Expand
@@ -284,10 +284,10 @@
       <section class="section section-alt" id="mcp">
         <div class="container security-layout">
           <div class="security-copy">
-            <span class="eyebrow">Built-in MCP Server · New in v0.3.1</span>
-            <h2>Let your AI assistants read your notes — locally and safely.</h2>
+            <span class="eyebrow">Built-in MCP Server · AI Project Memory</span>
+            <h2>Let your AI assistants read &amp; remember your notes — locally and safely.</h2>
             <p>
-              MarkVault includes a native, strictly read-only <strong>Model Context Protocol (MCP)</strong> server written in Rust. Connect Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, or Antigravity directly to your local vault with one-click config snippets under <strong>Settings → MCP (AI)</strong>.
+              MarkVault includes a native <strong>Model Context Protocol (MCP)</strong> server written in Rust. Connect Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, or Antigravity directly to your local vault with one-click config snippets under <strong>Settings → MCP (AI)</strong>.
             </p>
             <ul class="check-list">
               <li>
@@ -296,11 +296,11 @@
               </li>
               <li>
                 <span class="check-dot"></span>
-                <span><strong>7 Read-Only Tools &amp; Resources:</strong> <code>list_notes</code>, <code>read_note</code>, <code>read_notes</code>, <code>search_notes</code>, <code>list_tags</code>, <code>find_backlinks</code>, <code>get_vault_info</code>, and <code>markvault://note/{path}</code> URIs.</span>
+                <span><strong>Read-Only by Default + Opt-In Write (No Delete):</strong> 7 read tools &amp; <code>markvault://note/{path}</code> resources out of the box, plus optional <code>create_note</code>, <code>append_to_note</code>, <code>update_note</code>, and <code>create_folder</code> scoped to allowed folders (e.g. <code>AI-Memory</code>).</span>
               </li>
               <li>
                 <span class="check-dot"></span>
-                <span><strong>Privacy Guardrails Built In:</strong> strictly read-only, pauses automatically when App Lock is active, and <strong>never exposes</strong> hidden encrypted notes (<code>.vault-secrets/vault.mvsec</code>), dotfiles, or external symlinks.</span>
+                <span><strong>Privacy Guardrails Built In:</strong> deletion is never exposed, MCP pauses automatically when App Lock is active, and hidden encrypted notes (<code>.vault-secrets/vault.mvsec</code>), dotfiles, and external symlinks are always blocked.</span>
               </li>
             </ul>
           </div>
@@ -323,10 +323,10 @@
   }
 }
 
-<span class="t-note">// Or headless Stdio (Claude Desktop)</span>
-<span class="t-dir">MarkVault</span> <span class="t-secret">--mcp</span> <span class="t-file">--vault /path/to/vault</span></code></pre>
+<span class="t-note">// Or headless Stdio with folder-scoped AI memory</span>
+<span class="t-dir">MarkVault</span> <span class="t-secret">--mcp --allow-write --write-folders AI-Memory</span></code></pre>
             <div class="diagram-footer">
-              <span>Read-only · Localhost only</span>
+              <span>Read-only default · Opt-in write (no delete)</span>
               <span class="sync-arrow">MCP 2025-03-26</span>
               <span>Hidden notes excluded</span>
             </div>
@@ -412,7 +412,7 @@
         <div class="container">
           <div class="section-header">
             <span class="eyebrow">Download</span>
-            <h2>Get MarkVault <span data-release-version>v0.3.1</span></h2>
+            <h2>Get MarkVault <span data-release-version>v0.3.2</span></h2>
             <p>
               Native desktop installers built automatically via GitHub Actions. Always inspectable, always free for personal &amp; noncommercial use.
             </p>

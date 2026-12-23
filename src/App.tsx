@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { BookOpen, Code2, Eye, FilePlus, Search, X } from "lucide-react";
 import type {
   EditorMode,
@@ -7,6 +8,7 @@ import type {
   GitSyncResult,
   LockStatus,
   McpStatus,
+  McpVaultChangedEvent,
   OpenTab,
   SyncIntervalMinutes,
   VaultSettings,
@@ -330,6 +332,54 @@ export function App() {
     },
     [showToast],
   );
+
+  // Live-refresh tree, git status, and clean open tabs when an AI agent writes via MCP
+  useEffect(() => {
+    if (!vaultPath || !isTauriRuntime()) return;
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+
+    void listen<McpVaultChangedEvent>("mcp-vault-changed", async (event) => {
+      if (disposed) return;
+      const { path } = event.payload;
+      await refreshTree(vaultPath);
+      void refreshGitStatus(vaultPath);
+      setBacklinksRefresh((n) => n + 1);
+
+      const openTab = tabsRef.current.find((t) => t.path === path);
+      if (openTab) {
+        if (openTab.content === openTab.savedContent) {
+          try {
+            const fresh = await readNote(vaultPath, path);
+            if (!disposed) {
+              setTabs((prev) =>
+                prev.map((t) =>
+                  t.path === path
+                    ? { ...t, content: fresh, savedContent: fresh }
+                    : t,
+                ),
+              );
+            }
+          } catch {
+            // ignore transient read errors
+          }
+        } else {
+          showToast(`AI updated "${path}" via MCP (unsaved local edits preserved)`);
+        }
+      }
+    }).then((fn) => {
+      if (disposed) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
+    });
+
+    return () => {
+      disposed = true;
+      if (unlisten) unlisten();
+    };
+  }, [vaultPath, refreshTree, refreshGitStatus, showToast]);
 
   const saveTabNow = useCallback(
     async (path: string, explicitContent?: string) => {

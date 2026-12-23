@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use walkdir::WalkDir;
 
 use crate::search;
@@ -34,6 +34,10 @@ pub struct McpConfig {
     pub require_auth: bool,
     pub auth_token: String,
     pub active_vault_path: Option<String>,
+    #[serde(default)]
+    pub allow_write: bool,
+    #[serde(default)]
+    pub allowed_write_folders: Vec<String>,
 }
 
 impl Default for McpConfig {
@@ -44,6 +48,8 @@ impl Default for McpConfig {
             require_auth: true,
             auth_token: generate_secure_token(),
             active_vault_path: None,
+            allow_write: false,
+            allowed_write_folders: Vec::new(),
         }
     }
 }
@@ -57,6 +63,8 @@ pub struct McpStatus {
     pub endpoint: String,
     pub require_auth: bool,
     pub auth_token: String,
+    pub allow_write: bool,
+    pub allowed_write_folders: Vec<String>,
     pub active_vault_path: Option<String>,
     pub locked: bool,
     pub executable_path: String,
@@ -66,12 +74,28 @@ pub struct McpStatus {
     pub last_error: Option<String>,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct McpWritePolicy {
+    pub allow_write: bool,
+    pub allowed_write_folders: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpVaultChangedEvent {
+    pub action: String,
+    pub path: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct McpSharedContext {
     pub vault_path: Option<String>,
     pub locked: bool,
     pub require_auth: bool,
     pub auth_token: String,
+    pub allow_write: bool,
+    pub allowed_write_folders: Vec<String>,
+    pub app_handle: Option<tauri::AppHandle>,
     pub request_count: u64,
     pub last_request_at: Option<String>,
     pub last_method: Option<String>,
@@ -86,6 +110,9 @@ impl Default for McpSharedContext {
             locked: false,
             require_auth: true,
             auth_token: String::new(),
+            allow_write: false,
+            allowed_write_folders: Vec::new(),
+            app_handle: None,
             request_count: 0,
             last_request_at: None,
             last_method: None,
@@ -223,7 +250,35 @@ fn load_config(path: &Path) -> Result<McpConfig, String> {
     if cfg.auth_token.trim().len() < 16 {
         cfg.auth_token = generate_secure_token();
     }
+    cfg.allowed_write_folders = normalize_write_folders(&cfg.allowed_write_folders)
+        .unwrap_or_default();
     Ok(cfg)
+}
+
+fn normalize_write_folders(raw: &[String]) -> Result<Vec<String>, String> {
+    let mut cleaned = Vec::new();
+    let mut seen = HashSet::new();
+    for item in raw {
+        let normalized = item
+            .trim()
+            .replace('\\', "/")
+            .trim_matches('/')
+            .to_string();
+        if normalized.is_empty() {
+            continue;
+        }
+        if has_disallowed_rel_component(Path::new(&normalized)) {
+            return Err(format!(
+                "Invalid write folder '{}': hidden folders and parent traversal are not allowed.",
+                item
+            ));
+        }
+        let key = normalized.to_lowercase();
+        if seen.insert(key) {
+            cleaned.push(normalized);
+        }
+    }
+    Ok(cleaned)
 }
 
 fn save_config(path: &Path, cfg: &McpConfig) -> Result<(), String> {
@@ -263,6 +318,8 @@ fn build_status(state: &McpServerState) -> McpStatus {
         endpoint: format!("http://127.0.0.1:{}/mcp", cfg.port),
         require_auth: cfg.require_auth,
         auth_token: cfg.auth_token,
+        allow_write: cfg.allow_write,
+        allowed_write_folders: cfg.allowed_write_folders,
         active_vault_path: ctx.vault_path.or(cfg.active_vault_path),
         locked: ctx.locked,
         executable_path: current_executable_path(),
@@ -278,6 +335,8 @@ fn apply_server_lifecycle(state: &McpServerState, cfg: &McpConfig) -> Result<(),
         let mut ctx = state.context.lock().unwrap();
         ctx.require_auth = cfg.require_auth;
         ctx.auth_token = cfg.auth_token.clone();
+        ctx.allow_write = cfg.allow_write;
+        ctx.allowed_write_folders = cfg.allowed_write_folders.clone();
         if ctx.vault_path.is_none() {
             ctx.vault_path = cfg.active_vault_path.clone();
         }
@@ -331,6 +390,9 @@ pub fn init_mcp_on_startup(app: &tauri::AppHandle) {
         ctx.vault_path = cfg.active_vault_path.clone();
         ctx.require_auth = cfg.require_auth;
         ctx.auth_token = cfg.auth_token.clone();
+        ctx.allow_write = cfg.allow_write;
+        ctx.allowed_write_folders = cfg.allowed_write_folders.clone();
+        ctx.app_handle = Some(app.clone());
     }
 
     if cfg.enabled {
@@ -365,6 +427,8 @@ pub fn update_mcp_config(
     enabled: bool,
     port: u16,
     require_auth: bool,
+    allow_write: Option<bool>,
+    allowed_write_folders: Option<Vec<String>>,
 ) -> Result<McpStatus, String> {
     if port < 1024 {
         return Err("Port must be between 1024 and 65535.".to_string());
@@ -378,9 +442,18 @@ pub fn update_mcp_config(
     next_cfg.enabled = enabled;
     next_cfg.port = port;
     next_cfg.require_auth = require_auth;
+    if let Some(aw) = allow_write {
+        next_cfg.allow_write = aw;
+    }
+    if let Some(folders) = allowed_write_folders {
+        next_cfg.allowed_write_folders = normalize_write_folders(&folders)?;
+    }
 
     {
-        let ctx = state.context.lock().unwrap();
+        let mut ctx = state.context.lock().unwrap();
+        if ctx.app_handle.is_none() {
+            ctx.app_handle = Some(app.clone());
+        }
         if ctx.vault_path.is_some() {
             next_cfg.active_vault_path = ctx.vault_path.clone();
         }
@@ -707,6 +780,164 @@ fn read_safe_note(vault_root: &Path, rel_path: &str) -> Result<(String, String),
     Ok((posix, content))
 }
 
+fn ensure_write_allowed(
+    policy: &McpWritePolicy,
+    rel_posix: &str,
+    is_folder: bool,
+) -> Result<(), String> {
+    if !policy.allow_write {
+        return Err(
+            "Write access is disabled. Enable 'Allow write access' in MarkVault Settings -> MCP (AI) (or pass --allow-write in stdio mode)."
+                .to_string(),
+        );
+    }
+
+    if has_disallowed_rel_component(Path::new(rel_posix)) {
+        return Err(format!(
+            "Write denied: path '{}' is hidden, encrypted, or outside the vault.",
+            rel_posix
+        ));
+    }
+
+    if policy.allowed_write_folders.is_empty() {
+        return Ok(());
+    }
+
+    let target_folder = if is_folder {
+        rel_posix
+    } else {
+        rel_posix
+            .rsplit_once('/')
+            .map(|(dir, _)| dir)
+            .unwrap_or("")
+    };
+    let target_lower = target_folder.to_lowercase();
+
+    let allowed = policy.allowed_write_folders.iter().any(|prefix| {
+        let p = prefix.to_lowercase();
+        !p.is_empty() && (target_lower == p || target_lower.starts_with(&format!("{}/", p)))
+    });
+
+    if !allowed {
+        return Err(format!(
+            "Write denied for '{}'. Writes are restricted to folder(s): {}.",
+            rel_posix,
+            policy.allowed_write_folders.join(", ")
+        ));
+    }
+
+    Ok(())
+}
+
+fn ensure_ancestors_within_vault(canonical_root: &Path, candidate: &Path) -> Result<(), String> {
+    // Check deepest existing ancestor so symlinks cannot redirect creation outside the vault.
+    let mut probe = candidate.to_path_buf();
+    while !probe.exists() {
+        let Some(parent) = probe.parent() else {
+            break;
+        };
+        probe = parent.to_path_buf();
+    }
+    if probe.exists() {
+        let canonical_probe = fs::canonicalize(&probe)
+            .map_err(|e| format!("Failed to resolve target directory: {}", e))?;
+        if !canonical_probe.starts_with(canonical_root) {
+            return Err("Write denied: target resolves outside the vault.".to_string());
+        }
+        if canonical_probe != canonical_root {
+            let rel = posix_rel_path(canonical_root, &canonical_probe)?;
+            if has_disallowed_rel_component(Path::new(&rel)) {
+                return Err("Write denied: target resolves into a hidden or excluded path.".to_string());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn resolve_safe_write_note_path(
+    vault_root: &Path,
+    raw_rel: &str,
+    policy: &McpWritePolicy,
+    auto_append_md: bool,
+) -> Result<(PathBuf, String), String> {
+    let canonical_root = fs::canonicalize(vault_root)
+        .map_err(|e| format!("Vault directory does not exist: {}", e))?;
+    if !canonical_root.is_dir() {
+        return Err("Vault path is not a directory.".to_string());
+    }
+
+    let mut normalized = raw_rel.trim().replace('\\', "/");
+    normalized = normalized.trim_start_matches('/').to_string();
+    if normalized.is_empty() {
+        return Err("Note path cannot be empty.".to_string());
+    }
+
+    if auto_append_md && Path::new(&normalized).extension().is_none() {
+        normalized.push_str(".md");
+    }
+
+    let rel_path = Path::new(&normalized);
+    if !is_allowed_note_extension(rel_path) {
+        return Err(format!(
+            "Unsupported file type for '{}'. Only Markdown (.md, .markdown) and .txt notes can be written.",
+            raw_rel
+        ));
+    }
+
+    ensure_write_allowed(policy, &normalized, false)?;
+
+    let candidate = canonical_root.join(rel_path);
+    ensure_ancestors_within_vault(&canonical_root, &candidate)?;
+
+    if candidate.exists() {
+        if candidate.is_dir() {
+            return Err(format!("Target path '{}' is a folder, not a note.", normalized));
+        }
+        let canonical_target = fs::canonicalize(&candidate)
+            .map_err(|e| format!("Failed to resolve note '{}': {}", normalized, e))?;
+        if !canonical_target.starts_with(&canonical_root) {
+            return Err(format!("Write denied: '{}' resolves outside the vault.", raw_rel));
+        }
+        let posix = posix_rel_path(&canonical_root, &canonical_target)?;
+        ensure_write_allowed(policy, &posix, false)?;
+        return Ok((canonical_target, posix));
+    }
+
+    Ok((candidate, normalized))
+}
+
+fn resolve_safe_write_folder_path(
+    vault_root: &Path,
+    raw_rel: &str,
+    policy: &McpWritePolicy,
+) -> Result<(PathBuf, String), String> {
+    let canonical_root = fs::canonicalize(vault_root)
+        .map_err(|e| format!("Vault directory does not exist: {}", e))?;
+    if !canonical_root.is_dir() {
+        return Err("Vault path is not a directory.".to_string());
+    }
+
+    let normalized = raw_rel
+        .trim()
+        .replace('\\', "/")
+        .trim_matches('/')
+        .to_string();
+    if normalized.is_empty() {
+        return Err("Folder path cannot be empty.".to_string());
+    }
+
+    ensure_write_allowed(policy, &normalized, true)?;
+
+    let candidate = canonical_root.join(&normalized);
+    ensure_ancestors_within_vault(&canonical_root, &candidate)?;
+
+    if candidate.exists() && !candidate.is_dir() {
+        return Err(format!("A file already exists at '{}'.", normalized));
+    }
+
+    Ok((candidate, normalized))
+}
+
 fn percent_encode_path(rel_path: &str) -> String {
     let mut out = String::with_capacity(rel_path.len());
     for &b in rel_path.as_bytes() {
@@ -802,16 +1033,22 @@ fn tool_err(message: impl Into<String>) -> Value {
     })
 }
 
-fn tools_definitions() -> Value {
+fn tools_definitions(policy: &McpWritePolicy) -> Value {
     let ro = json!({
         "readOnlyHint": true,
         "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
     });
+    let rw = json!({
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+    });
 
-    json!([
-        {
+    let mut tools = vec![
+        json!({
             "name": "list_notes",
             "description": "List Markdown and text notes in the active MarkVault vault, optionally filtered by folder or path substring. Hidden and encrypted notes are never listed.",
             "inputSchema": {
@@ -835,8 +1072,8 @@ fn tools_definitions() -> Value {
                 "additionalProperties": false
             },
             "annotations": ro
-        },
-        {
+        }),
+        json!({
             "name": "read_note",
             "description": "Read the full Markdown content of a single note in MarkVault by its relative path (e.g. 'Welcome.md' or 'Projects/Roadmap.md').",
             "inputSchema": {
@@ -851,8 +1088,8 @@ fn tools_definitions() -> Value {
                 "additionalProperties": false
             },
             "annotations": ro
-        },
-        {
+        }),
+        json!({
             "name": "read_notes",
             "description": "Read multiple notes in a single call (up to 10 paths at once) to minimize round trips.",
             "inputSchema": {
@@ -870,8 +1107,8 @@ fn tools_definitions() -> Value {
                 "additionalProperties": false
             },
             "annotations": ro
-        },
-        {
+        }),
+        json!({
             "name": "search_notes",
             "description": "Full-text search across all non-hidden notes in the MarkVault vault. Returns file paths, line numbers, and matched line excerpts.",
             "inputSchema": {
@@ -896,8 +1133,8 @@ fn tools_definitions() -> Value {
                 "additionalProperties": false
             },
             "annotations": ro
-        },
-        {
+        }),
+        json!({
             "name": "list_tags",
             "description": "List all #tags found across the MarkVault vault along with note counts and referencing files. Optionally filter to a single tag.",
             "inputSchema": {
@@ -911,8 +1148,8 @@ fn tools_definitions() -> Value {
                 "additionalProperties": false
             },
             "annotations": ro
-        },
-        {
+        }),
+        json!({
             "name": "find_backlinks",
             "description": "Find all notes that link to a target note via [[wikilink]] syntax.",
             "inputSchema": {
@@ -927,18 +1164,147 @@ fn tools_definitions() -> Value {
                 "additionalProperties": false
             },
             "annotations": ro
-        },
-        {
+        }),
+        json!({
             "name": "get_vault_info",
-            "description": "Get summary metadata for the active MarkVault vault: vault name, total note count, folders, top tags, and recently modified notes.",
+            "description": "Get summary metadata for the active MarkVault vault: vault name, write permissions, total note count, folders, top tags, and recently modified notes.",
             "inputSchema": {
                 "type": "object",
                 "properties": {},
                 "additionalProperties": false
             },
             "annotations": ro
-        }
-    ])
+        }),
+    ];
+
+    if policy.allow_write {
+        let scope_hint = if policy.allowed_write_folders.is_empty() {
+            String::new()
+        } else {
+            format!(
+                " Restricted to folder(s): {}.",
+                policy.allowed_write_folders.join(", ")
+            )
+        };
+
+        tools.push(json!({
+            "name": "create_note",
+            "description": format!(
+                "Create a new Markdown/text note in MarkVault. Fails if the note already exists unless overwrite=true. Deletion is never permitted.{}",
+                scope_hint
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "description": "Relative path for the new note (e.g. 'AI-Memory/project-x.md'). '.md' is appended if omitted."
+                    },
+                    "content": {
+                        "type": "string",
+                        "description": "Initial Markdown content. Defaults to a level-1 heading based on the filename."
+                    },
+                    "overwrite": {
+                        "type": "boolean",
+                        "description": "If true, overwrite an existing note at the same path (default false)."
+                    }
+                },
+                "required": ["path"],
+                "additionalProperties": false
+            },
+            "annotations": rw
+        }));
+
+        tools.push(json!({
+            "name": "append_to_note",
+            "description": format!(
+                "Append Markdown content to the end of a note without overwriting existing text. Ideal for AI project memory, session logs, and running notes.{}",
+                scope_hint
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "description": "Relative path of the target note (e.g. 'AI-Memory/project-x.md')."
+                    },
+                    "content": {
+                        "type": "string",
+                        "description": "Markdown text to append to the end of the note."
+                    },
+                    "createIfMissing": {
+                        "type": "boolean",
+                        "description": "Create the note if it does not exist yet (default false)."
+                    },
+                    "separator": {
+                        "type": "string",
+                        "description": "Separator inserted before appended content when the note is non-empty (default '\\n\\n')."
+                    }
+                },
+                "required": ["path", "content"],
+                "additionalProperties": false
+            },
+            "annotations": rw
+        }));
+
+        tools.push(json!({
+            "name": "update_note",
+            "description": format!(
+                "Update an existing note either by replacing its full content ('content') or via targeted find-and-replace ('find' + 'replace'). Never deletes files.{}",
+                scope_hint
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "description": "Relative path of the existing note to update."
+                    },
+                    "content": {
+                        "type": "string",
+                        "description": "Full replacement Markdown content for the note (mutually exclusive with 'find'/'replace')."
+                    },
+                    "find": {
+                        "type": "string",
+                        "description": "Exact text snippet to find in the note for targeted replacement."
+                    },
+                    "replace": {
+                        "type": "string",
+                        "description": "Replacement text for 'find'."
+                    },
+                    "replaceAll": {
+                        "type": "boolean",
+                        "description": "Replace all occurrences of 'find' instead of requiring a single match (default false)."
+                    }
+                },
+                "required": ["path"],
+                "additionalProperties": false
+            },
+            "annotations": rw
+        }));
+
+        tools.push(json!({
+            "name": "create_folder",
+            "description": format!(
+                "Create a folder (and any missing parent folders) inside the MarkVault vault to organize notes.{}",
+                scope_hint
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "description": "Relative folder path (e.g. 'AI-Memory/MyProject')."
+                    }
+                },
+                "required": ["path"],
+                "additionalProperties": false
+            },
+            "annotations": rw
+        }));
+    }
+
+    Value::Array(tools)
 }
 
 fn prompts_definitions() -> Value {
@@ -994,10 +1360,11 @@ fn execute_tool(
     args: &Value,
     vault_path: Option<&str>,
     locked: bool,
-) -> Value {
+    policy: &McpWritePolicy,
+) -> (Value, Option<McpVaultChangedEvent>) {
     let root = match get_active_vault_root(vault_path, locked) {
         Ok(r) => r,
-        Err(e) => return tool_err(e),
+        Err(e) => return (tool_err(e), None),
     };
     let root_str = root.to_string_lossy().to_string();
 
@@ -1049,35 +1416,39 @@ fn execute_tool(
                         "truncated": truncated,
                         "notes": notes,
                     });
-                    tool_ok(serde_json::to_string_pretty(&payload).unwrap_or_default())
+                    (tool_ok(serde_json::to_string_pretty(&payload).unwrap_or_default()), None)
                 }
-                Err(e) => tool_err(e),
+                Err(e) => (tool_err(e), None),
             }
         }
         "read_note" => {
             let Some(rel_path) = args.get("path").and_then(Value::as_str) else {
-                return tool_err("Missing required parameter: 'path'.");
+                return (tool_err("Missing required parameter: 'path'."), None);
             };
             match read_safe_note(&root, rel_path) {
-                Ok((resolved_path, content)) => {
-                    tool_ok(format!("# Path: {}\n\n{}", resolved_path, content))
-                }
-                Err(e) => tool_err(e),
+                Ok((resolved_path, content)) => (
+                    tool_ok(format!("# Path: {}\n\n{}", resolved_path, content)),
+                    None,
+                ),
+                Err(e) => (tool_err(e), None),
             }
         }
         "read_notes" => {
             let Some(arr) = args.get("paths").and_then(Value::as_array) else {
-                return tool_err("Missing required parameter: 'paths' (array of strings).");
+                return (tool_err("Missing required parameter: 'paths' (array of strings)."), None);
             };
             if arr.is_empty() {
-                return tool_err("Parameter 'paths' must contain at least one note path.");
+                return (tool_err("Parameter 'paths' must contain at least one note path."), None);
             }
             if arr.len() > MAX_BATCH_READ {
-                return tool_err(format!(
-                    "Too many paths requested ({}). Maximum is {} per call.",
-                    arr.len(),
-                    MAX_BATCH_READ
-                ));
+                return (
+                    tool_err(format!(
+                        "Too many paths requested ({}). Maximum is {} per call.",
+                        arr.len(),
+                        MAX_BATCH_READ
+                    )),
+                    None,
+                );
             }
 
             let mut results = Vec::new();
@@ -1107,14 +1478,14 @@ fn execute_tool(
                 "notes": results,
                 "errors": errors,
             });
-            tool_ok(serde_json::to_string_pretty(&payload).unwrap_or_default())
+            (tool_ok(serde_json::to_string_pretty(&payload).unwrap_or_default()), None)
         }
         "search_notes" => {
             let Some(query) = args.get("query").and_then(Value::as_str) else {
-                return tool_err("Missing required parameter: 'query'.");
+                return (tool_err("Missing required parameter: 'query'."), None);
             };
             if query.trim().is_empty() {
-                return tool_err("Search query cannot be empty.");
+                return (tool_err("Search query cannot be empty."), None);
             }
             let case_sensitive = args.get("caseSensitive").and_then(Value::as_bool);
             let limit = args
@@ -1135,9 +1506,9 @@ fn execute_tool(
                         "truncated": truncated,
                         "matches": matches,
                     });
-                    tool_ok(serde_json::to_string_pretty(&payload).unwrap_or_default())
+                    (tool_ok(serde_json::to_string_pretty(&payload).unwrap_or_default()), None)
                 }
-                Err(e) => tool_err(e),
+                Err(e) => (tool_err(e), None),
             }
         }
         "list_tags" => {
@@ -1156,21 +1527,21 @@ fn execute_tool(
                         "totalTags": tags.len(),
                         "tags": tags,
                     });
-                    tool_ok(serde_json::to_string_pretty(&payload).unwrap_or_default())
+                    (tool_ok(serde_json::to_string_pretty(&payload).unwrap_or_default()), None)
                 }
-                Err(e) => tool_err(e),
+                Err(e) => (tool_err(e), None),
             }
         }
         "find_backlinks" => {
             let Some(rel_path) = args.get("path").and_then(Value::as_str) else {
-                return tool_err("Missing required parameter: 'path'.");
+                return (tool_err("Missing required parameter: 'path'."), None);
             };
             let target = match resolve_safe_note_path(&root, rel_path) {
                 Ok((_, resolved)) => resolved,
                 Err(_) => rel_path.trim().trim_start_matches('/').to_string(),
             };
             if has_disallowed_rel_component(Path::new(&target)) {
-                return tool_err("Access denied for hidden or invalid path.");
+                return (tool_err("Access denied for hidden or invalid path."), None);
             }
             match search::find_backlinks(root_str, target.clone()) {
                 Ok(backlinks) => {
@@ -1179,9 +1550,9 @@ fn execute_tool(
                         "count": backlinks.len(),
                         "backlinks": backlinks,
                     });
-                    tool_ok(serde_json::to_string_pretty(&payload).unwrap_or_default())
+                    (tool_ok(serde_json::to_string_pretty(&payload).unwrap_or_default()), None)
                 }
-                Err(e) => tool_err(e),
+                Err(e) => (tool_err(e), None),
             }
         }
         "get_vault_info" => match collect_vault_notes(&root) {
@@ -1213,7 +1584,10 @@ fn execute_tool(
 
                 let payload = json!({
                     "vaultName": vault_name,
-                    "readOnly": true,
+                    "readOnly": !policy.allow_write,
+                    "allowWrite": policy.allow_write,
+                    "allowDelete": false,
+                    "allowedWriteFolders": policy.allowed_write_folders,
                     "hiddenNotesExcluded": true,
                     "totalNotes": notes.len(),
                     "totalFolders": folder_list.len(),
@@ -1221,11 +1595,262 @@ fn execute_tool(
                     "topTags": top_tags,
                     "recentlyModified": recent,
                 });
-                tool_ok(serde_json::to_string_pretty(&payload).unwrap_or_default())
+                (tool_ok(serde_json::to_string_pretty(&payload).unwrap_or_default()), None)
             }
-            Err(e) => tool_err(e),
+            Err(e) => (tool_err(e), None),
         },
-        other => tool_err(format!("Unknown tool: {}", other)),
+        "create_note" => {
+            let Some(rel_path) = args.get("path").and_then(Value::as_str) else {
+                return (tool_err("Missing required parameter: 'path'."), None);
+            };
+            let overwrite = args
+                .get("overwrite")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+
+            let (target, posix) = match resolve_safe_write_note_path(&root, rel_path, policy, true) {
+                Ok(v) => v,
+                Err(e) => return (tool_err(e), None),
+            };
+
+            if target.exists() && !overwrite {
+                return (
+                    tool_err(format!(
+                        "Note already exists: '{}'. Use 'append_to_note', 'update_note', or pass overwrite=true.",
+                        posix
+                    )),
+                    None,
+                );
+            }
+
+            if let Some(parent) = target.parent() {
+                if let Err(e) = fs::create_dir_all(parent) {
+                    return (tool_err(format!("Failed to create parent folder: {}", e)), None);
+                }
+            }
+
+            let content = args
+                .get("content")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_else(|| {
+                    let stem = target
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("Untitled");
+                    format!("# {}\n\n", stem)
+                });
+
+            if let Err(e) = fs::write(&target, &content) {
+                return (tool_err(format!("Failed to write note '{}': {}", posix, e)), None);
+            }
+
+            let payload = json!({
+                "status": if overwrite { "written" } else { "created" },
+                "path": posix,
+                "bytes": content.len(),
+            });
+            (
+                tool_ok(serde_json::to_string_pretty(&payload).unwrap_or_default()),
+                Some(McpVaultChangedEvent {
+                    action: "create_note".to_string(),
+                    path: posix,
+                }),
+            )
+        }
+        "append_to_note" => {
+            let Some(rel_path) = args.get("path").and_then(Value::as_str) else {
+                return (tool_err("Missing required parameter: 'path'."), None);
+            };
+            let Some(addition) = args.get("content").and_then(Value::as_str) else {
+                return (tool_err("Missing required parameter: 'content'."), None);
+            };
+            let create_if_missing = args
+                .get("createIfMissing")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let separator = args
+                .get("separator")
+                .and_then(Value::as_str)
+                .unwrap_or("\n\n");
+
+            let (target, posix) = match resolve_safe_write_note_path(&root, rel_path, policy, true) {
+                Ok(v) => v,
+                Err(e) => return (tool_err(e), None),
+            };
+
+            let existed = target.exists();
+            if !existed && !create_if_missing {
+                return (
+                    tool_err(format!(
+                        "Note not found: '{}'. Pass createIfMissing=true or call 'create_note' first.",
+                        posix
+                    )),
+                    None,
+                );
+            }
+
+            if let Some(parent) = target.parent() {
+                if let Err(e) = fs::create_dir_all(parent) {
+                    return (tool_err(format!("Failed to create parent folder: {}", e)), None);
+                }
+            }
+
+            let existing = if existed {
+                match fs::read_to_string(&target) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        return (tool_err(format!("Failed to read '{}': {}", posix, e)), None);
+                    }
+                }
+            } else {
+                String::new()
+            };
+
+            let updated = if existing.trim().is_empty() {
+                addition.to_string()
+            } else {
+                let base = existing.trim_end_matches(['\r', '\n']);
+                format!("{}{}{}", base, separator, addition)
+            };
+
+            if let Err(e) = fs::write(&target, &updated) {
+                return (tool_err(format!("Failed to append to '{}': {}", posix, e)), None);
+            }
+
+            let payload = json!({
+                "status": if existed { "appended" } else { "created_and_appended" },
+                "path": posix,
+                "bytes": updated.len(),
+            });
+            (
+                tool_ok(serde_json::to_string_pretty(&payload).unwrap_or_default()),
+                Some(McpVaultChangedEvent {
+                    action: "append_to_note".to_string(),
+                    path: posix,
+                }),
+            )
+        }
+        "update_note" => {
+            let Some(rel_path) = args.get("path").and_then(Value::as_str) else {
+                return (tool_err("Missing required parameter: 'path'."), None);
+            };
+
+            let (target, posix) = match resolve_safe_write_note_path(&root, rel_path, policy, true) {
+                Ok(v) => v,
+                Err(e) => return (tool_err(e), None),
+            };
+
+            if !target.exists() {
+                return (
+                    tool_err(format!(
+                        "Note not found: '{}'. Use 'create_note' to create a new note.",
+                        posix
+                    )),
+                    None,
+                );
+            }
+
+            let full_content = args.get("content").and_then(Value::as_str);
+            let find_str = args.get("find").and_then(Value::as_str);
+            let replace_str = args.get("replace").and_then(Value::as_str);
+
+            let (updated, replacements) = if let Some(new_content) = full_content {
+                if find_str.is_some() || replace_str.is_some() {
+                    return (
+                        tool_err("Provide either 'content' OR 'find'+'replace', not both."),
+                        None,
+                    );
+                }
+                (new_content.to_string(), None)
+            } else if let (Some(needle), Some(rep)) = (find_str, replace_str) {
+                if needle.is_empty() {
+                    return (tool_err("Parameter 'find' cannot be empty."), None);
+                }
+                let existing = match fs::read_to_string(&target) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        return (tool_err(format!("Failed to read '{}': {}", posix, e)), None);
+                    }
+                };
+                let count = existing.matches(needle).count();
+                if count == 0 {
+                    return (
+                        tool_err(format!("Target text not found in '{}'.", posix)),
+                        None,
+                    );
+                }
+                let replace_all = args
+                    .get("replaceAll")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                if count > 1 && !replace_all {
+                    return (
+                        tool_err(format!(
+                            "Found {} occurrences in '{}'. Provide more surrounding context or set replaceAll=true.",
+                            count, posix
+                        )),
+                        None,
+                    );
+                }
+                let next = if replace_all {
+                    existing.replace(needle, rep)
+                } else {
+                    existing.replacen(needle, rep, 1)
+                };
+                (next, Some(if replace_all { count } else { 1 }))
+            } else {
+                return (
+                    tool_err("Provide either 'content' (full update) or both 'find' and 'replace' (targeted edit)."),
+                    None,
+                );
+            };
+
+            if let Err(e) = fs::write(&target, &updated) {
+                return (tool_err(format!("Failed to update '{}': {}", posix, e)), None);
+            }
+
+            let payload = json!({
+                "status": "updated",
+                "path": posix,
+                "bytes": updated.len(),
+                "replacements": replacements,
+            });
+            (
+                tool_ok(serde_json::to_string_pretty(&payload).unwrap_or_default()),
+                Some(McpVaultChangedEvent {
+                    action: "update_note".to_string(),
+                    path: posix,
+                }),
+            )
+        }
+        "create_folder" => {
+            let Some(rel_path) = args.get("path").and_then(Value::as_str) else {
+                return (tool_err("Missing required parameter: 'path'."), None);
+            };
+            let (target, posix) = match resolve_safe_write_folder_path(&root, rel_path, policy) {
+                Ok(v) => v,
+                Err(e) => return (tool_err(e), None),
+            };
+            if let Err(e) = fs::create_dir_all(&target) {
+                return (
+                    tool_err(format!("Failed to create folder '{}': {}", posix, e)),
+                    None,
+                );
+            }
+            let payload = json!({
+                "status": "created",
+                "path": posix,
+            });
+            (
+                tool_ok(serde_json::to_string_pretty(&payload).unwrap_or_default()),
+                Some(McpVaultChangedEvent {
+                    action: "create_folder".to_string(),
+                    path: posix,
+                }),
+            )
+        }
+        other => (tool_err(format!("Unknown tool: {}", other)), None),
     }
 }
 
@@ -1233,12 +1858,14 @@ pub struct McpDispatchOutcome {
     pub response: Option<Value>,
     pub method: Option<String>,
     pub is_initialize: bool,
+    pub mutated: Option<McpVaultChangedEvent>,
 }
 
 pub fn handle_mcp_payload(
     payload: Value,
     vault_path: Option<&str>,
     locked: bool,
+    policy: &McpWritePolicy,
 ) -> McpDispatchOutcome {
     match payload {
         Value::Array(items) => {
@@ -1247,18 +1874,23 @@ pub fn handle_mcp_payload(
                     response: Some(rpc_error(Value::Null, -32600, "Invalid Request: empty batch")),
                     method: None,
                     is_initialize: false,
+                    mutated: None,
                 };
             }
             let mut responses = Vec::new();
             let mut last_method = None;
             let mut saw_init = false;
+            let mut last_mutated = None;
             for item in items {
-                let single = handle_single_request(item, vault_path, locked);
+                let single = handle_single_request(item, vault_path, locked, policy);
                 if single.method.is_some() {
                     last_method = single.method;
                 }
                 if single.is_initialize {
                     saw_init = true;
+                }
+                if single.mutated.is_some() {
+                    last_mutated = single.mutated;
                 }
                 if let Some(resp) = single.response {
                     responses.push(resp);
@@ -1273,9 +1905,10 @@ pub fn handle_mcp_payload(
                 response,
                 method: last_method,
                 is_initialize: saw_init,
+                mutated: last_mutated,
             }
         }
-        other => handle_single_request(other, vault_path, locked),
+        other => handle_single_request(other, vault_path, locked, policy),
     }
 }
 
@@ -1283,12 +1916,14 @@ fn handle_single_request(
     req: Value,
     vault_path: Option<&str>,
     locked: bool,
+    policy: &McpWritePolicy,
 ) -> McpDispatchOutcome {
     let Some(obj) = req.as_object() else {
         return McpDispatchOutcome {
             response: Some(rpc_error(Value::Null, -32600, "Invalid Request")),
             method: None,
             is_initialize: false,
+            mutated: None,
         };
     };
 
@@ -1305,6 +1940,7 @@ fn handle_single_request(
             )),
             method,
             is_initialize: false,
+            mutated: None,
         };
     }
 
@@ -1317,6 +1953,7 @@ fn handle_single_request(
             response: None,
             method: Some(method_str),
             is_initialize: false,
+            mutated: None,
         };
     }
 
@@ -1334,6 +1971,20 @@ fn handle_single_request(
                 DEFAULT_PROTOCOL_VERSION
             };
 
+            let instructions = if policy.allow_write {
+                let scope = if policy.allowed_write_folders.is_empty() {
+                    "any non-hidden folder in the vault".to_string()
+                } else {
+                    format!("folder(s): {}", policy.allowed_write_folders.join(", "))
+                };
+                format!(
+                    "MarkVault MCP server (read & write, no delete). Use read tools (list_notes, read_note, read_notes, search_notes, list_tags, find_backlinks, get_vault_info) or write tools (create_note, append_to_note, update_note, create_folder) scoped to {}. Deletion and access to hidden encrypted notes (.vault-secrets) are never permitted.",
+                    scope
+                )
+            } else {
+                "MarkVault read-only MCP server. Use tools (list_notes, read_note, read_notes, search_notes, list_tags, find_backlinks, get_vault_info) or resources (markvault://note/{path}) to inspect Markdown notes in the user's vault. Hidden encrypted notes (.vault-secrets) are never exposed.".to_string()
+            };
+
             let result = json!({
                 "protocolVersion": negotiated,
                 "capabilities": {
@@ -1345,24 +1996,27 @@ fn handle_single_request(
                     "name": SERVER_NAME,
                     "version": SERVER_VERSION
                 },
-                "instructions": "MarkVault read-only MCP server. Use tools (list_notes, read_note, read_notes, search_notes, list_tags, find_backlinks, get_vault_info) or resources (markvault://note/{path}) to inspect Markdown notes in the user's vault. Hidden encrypted notes (.vault-secrets) are never exposed."
+                "instructions": instructions
             });
 
             McpDispatchOutcome {
                 response: Some(rpc_result(id_val, result)),
                 method: Some(method_str),
                 is_initialize: true,
+                mutated: None,
             }
         }
         "ping" => McpDispatchOutcome {
             response: Some(rpc_result(id_val, json!({}))),
             method: Some(method_str),
             is_initialize: false,
+            mutated: None,
         },
         "tools/list" => McpDispatchOutcome {
-            response: Some(rpc_result(id_val, json!({ "tools": tools_definitions() }))),
+            response: Some(rpc_result(id_val, json!({ "tools": tools_definitions(policy) }))),
             method: Some(method_str),
             is_initialize: false,
+            mutated: None,
         },
         "tools/call" => {
             let Some(tool_name) = params.get("name").and_then(Value::as_str) else {
@@ -1370,17 +2024,19 @@ fn handle_single_request(
                     response: Some(rpc_error(id_val, -32602, "Missing tool 'name' in params")),
                     method: Some(method_str),
                     is_initialize: false,
+                    mutated: None,
                 };
             };
             let args = params
                 .get("arguments")
                 .cloned()
                 .unwrap_or_else(|| json!({}));
-            let tool_result = execute_tool(tool_name, &args, vault_path, locked);
+            let (tool_result, mutated) = execute_tool(tool_name, &args, vault_path, locked, policy);
             McpDispatchOutcome {
                 response: Some(rpc_result(id_val, tool_result)),
                 method: Some(format!("tools/call:{}", tool_name)),
                 is_initialize: false,
+                mutated,
             }
         }
         "resources/list" => match get_active_vault_root(vault_path, locked) {
@@ -1407,18 +2063,21 @@ fn handle_single_request(
                         response: Some(rpc_result(id_val, json!({ "resources": resources }))),
                         method: Some(method_str),
                         is_initialize: false,
+                        mutated: None,
                     }
                 }
                 Err(e) => McpDispatchOutcome {
                     response: Some(rpc_error(id_val, -32000, e)),
                     method: Some(method_str),
                     is_initialize: false,
+                    mutated: None,
                 },
             },
             Err(e) => McpDispatchOutcome {
                 response: Some(rpc_error(id_val, -32000, e)),
                 method: Some(method_str),
                 is_initialize: false,
+                mutated: None,
             },
         },
         "resources/templates/list" => {
@@ -1434,6 +2093,7 @@ fn handle_single_request(
                 response: Some(rpc_result(id_val, json!({ "resourceTemplates": templates }))),
                 method: Some(method_str),
                 is_initialize: false,
+                mutated: None,
             }
         }
         "resources/read" => {
@@ -1442,6 +2102,7 @@ fn handle_single_request(
                     response: Some(rpc_error(id_val, -32602, "Missing required param 'uri'")),
                     method: Some(method_str),
                     is_initialize: false,
+                    mutated: None,
                 };
             };
             let root = match get_active_vault_root(vault_path, locked) {
@@ -1451,6 +2112,7 @@ fn handle_single_request(
                         response: Some(rpc_error(id_val, -32000, e)),
                         method: Some(method_str),
                         is_initialize: false,
+                        mutated: None,
                     };
                 }
             };
@@ -1461,6 +2123,7 @@ fn handle_single_request(
                         response: Some(rpc_error(id_val, -32602, e)),
                         method: Some(method_str),
                         is_initialize: false,
+                        mutated: None,
                     };
                 }
             };
@@ -1486,12 +2149,14 @@ fn handle_single_request(
                         )),
                         method: Some(method_str),
                         is_initialize: false,
+                        mutated: None,
                     }
                 }
                 Err(e) => McpDispatchOutcome {
                     response: Some(rpc_error(id_val, -32002, e)),
                     method: Some(method_str),
                     is_initialize: false,
+                    mutated: None,
                 },
             }
         }
@@ -1499,6 +2164,7 @@ fn handle_single_request(
             response: Some(rpc_result(id_val, json!({ "prompts": prompts_definitions() }))),
             method: Some(method_str),
             is_initialize: false,
+            mutated: None,
         },
         "prompts/get" => {
             let Some(prompt_name) = params.get("name").and_then(Value::as_str) else {
@@ -1506,6 +2172,7 @@ fn handle_single_request(
                     response: Some(rpc_error(id_val, -32602, "Missing prompt 'name'")),
                     method: Some(method_str),
                     is_initialize: false,
+                    mutated: None,
                 };
             };
             let arguments = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
@@ -1516,6 +2183,7 @@ fn handle_single_request(
                         response: Some(rpc_error(id_val, -32000, e)),
                         method: Some(method_str),
                         is_initialize: false,
+                        mutated: None,
                     };
                 }
             };
@@ -1527,6 +2195,7 @@ fn handle_single_request(
                             response: Some(rpc_error(id_val, -32602, "Missing required argument 'path'")),
                             method: Some(method_str),
                             is_initialize: false,
+                            mutated: None,
                         };
                     };
                     match read_safe_note(&root, path) {
@@ -1551,11 +2220,13 @@ fn handle_single_request(
                             )),
                             method: Some(method_str),
                             is_initialize: false,
+                            mutated: None,
                         },
                         Err(e) => McpDispatchOutcome {
                             response: Some(rpc_error(id_val, -32002, e)),
                             method: Some(method_str),
                             is_initialize: false,
+                            mutated: None,
                         },
                     }
                 }
@@ -1565,7 +2236,7 @@ fn handle_single_request(
                         .and_then(Value::as_str)
                         .map(str::trim)
                         .filter(|s| !s.is_empty());
-                    let info = execute_tool("get_vault_info", &json!({}), vault_path, locked);
+                    let (info, _) = execute_tool("get_vault_info", &json!({}), vault_path, locked, policy);
                     let info_text = info
                         .get("content")
                         .and_then(Value::as_array)
@@ -1575,11 +2246,12 @@ fn handle_single_request(
                         .unwrap_or("{}");
 
                     let extra = if let Some(t) = topic {
-                        let found = execute_tool(
+                        let (found, _) = execute_tool(
                             "search_notes",
                             &json!({ "query": t, "limit": 25 }),
                             vault_path,
                             locked,
+                            policy,
                         );
                         let found_text = found
                             .get("content")
@@ -1614,6 +2286,7 @@ fn handle_single_request(
                         )),
                         method: Some(method_str),
                         is_initialize: false,
+                        mutated: None,
                     }
                 }
                 _ => McpDispatchOutcome {
@@ -1624,6 +2297,7 @@ fn handle_single_request(
                     )),
                     method: Some(method_str),
                     is_initialize: false,
+                    mutated: None,
                 },
             }
         }
@@ -1635,6 +2309,7 @@ fn handle_single_request(
             )),
             method: Some(method_str),
             is_initialize: false,
+            mutated: None,
         },
     }
 }
@@ -1953,14 +2628,19 @@ fn handle_http_connection(mut stream: TcpStream, context: Arc<Mutex<McpSharedCon
         return;
     }
 
-    // Snapshot auth & vault context
-    let (require_auth, expected_token, vault_path, locked) = {
+    // Snapshot auth, vault, and write policy context
+    let (require_auth, expected_token, vault_path, locked, write_policy, app_handle) = {
         let ctx = context.lock().unwrap();
         (
             ctx.require_auth,
             ctx.auth_token.clone(),
             ctx.vault_path.clone(),
             ctx.locked,
+            McpWritePolicy {
+                allow_write: ctx.allow_write,
+                allowed_write_folders: ctx.allowed_write_folders.clone(),
+            },
+            ctx.app_handle.clone(),
         )
     };
 
@@ -2037,7 +2717,12 @@ fn handle_http_connection(mut stream: TcpStream, context: Arc<Mutex<McpSharedCon
                 }
             };
 
-            let outcome = handle_mcp_payload(payload, vault_path.as_deref(), locked);
+            let outcome =
+                handle_mcp_payload(payload, vault_path.as_deref(), locked, &write_policy);
+
+            if let (Some(ref evt), Some(ref app)) = (outcome.mutated, app_handle) {
+                let _ = app.emit("mcp-vault-changed", evt);
+            }
 
             let new_session_id = if outcome.is_initialize {
                 let sid = generate_secure_token();
@@ -2091,7 +2776,7 @@ fn handle_http_connection(mut stream: TcpStream, context: Arc<Mutex<McpSharedCon
 }
 
 // ---------------------------------------------------------------------------
-// Stdio Transport (`markvault --mcp [--vault <PATH>]`)
+// Stdio Transport (`markvault --mcp [--vault <PATH>] [--allow-write] [--write-folders <CSV>]`)
 // ---------------------------------------------------------------------------
 
 pub fn try_run_stdio_from_args() -> Option<i32> {
@@ -2101,6 +2786,9 @@ pub fn try_run_stdio_from_args() -> Option<i32> {
     }
 
     let mut vault_arg: Option<String> = None;
+    let mut allow_write = false;
+    let mut write_folders_arg: Option<String> = None;
+
     let mut idx = 1;
     while idx < args.len() {
         let arg = &args[idx];
@@ -2112,9 +2800,44 @@ pub fn try_run_stdio_from_args() -> Option<i32> {
             }
         } else if let Some(val) = arg.strip_prefix("--vault=") {
             vault_arg = Some(val.to_string());
+        } else if arg == "--allow-write" {
+            allow_write = true;
+        } else if arg == "--write-folders" {
+            if let Some(val) = args.get(idx + 1) {
+                write_folders_arg = Some(val.clone());
+                idx += 2;
+                continue;
+            }
+        } else if let Some(val) = arg.strip_prefix("--write-folders=") {
+            write_folders_arg = Some(val.to_string());
         }
         idx += 1;
     }
+
+    if !allow_write {
+        if let Ok(env_val) = std::env::var("MARKVAULT_MCP_ALLOW_WRITE") {
+            allow_write = matches!(
+                env_val.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes"
+            );
+        }
+    }
+
+    let folders_csv = write_folders_arg
+        .or_else(|| std::env::var("MARKVAULT_MCP_WRITE_FOLDERS").ok())
+        .unwrap_or_default();
+    let raw_folders: Vec<String> = folders_csv
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    let allowed_write_folders = match normalize_write_folders(&raw_folders) {
+        Ok(f) => f,
+        Err(err) => {
+            let _ = writeln!(io::stderr(), "markvault mcp config error: {}", err);
+            return Some(1);
+        }
+    };
 
     let vault_path = vault_arg
         .or_else(|| std::env::var("MARKVAULT_VAULT_PATH").ok())
@@ -2124,25 +2847,31 @@ pub fn try_run_stdio_from_args() -> Option<i32> {
                 .and_then(|cfg| cfg.active_vault_path)
         });
 
-    if let Err(err) = run_stdio_server(vault_path) {
+    let policy = McpWritePolicy {
+        allow_write,
+        allowed_write_folders,
+    };
+
+    if let Err(err) = run_stdio_server(vault_path, policy) {
         let _ = writeln!(io::stderr(), "markvault mcp error: {}", err);
         return Some(1);
     }
     Some(0)
 }
 
-pub fn run_stdio_server(vault_path: Option<String>) -> Result<(), String> {
+pub fn run_stdio_server(vault_path: Option<String>, policy: McpWritePolicy) -> Result<(), String> {
     let stdin = io::stdin();
     let stdout = io::stdout();
     let reader = BufReader::new(stdin.lock());
     let mut writer = stdout.lock();
-    run_stdio_loop(reader, &mut writer, vault_path.as_deref())
+    run_stdio_loop(reader, &mut writer, vault_path.as_deref(), &policy)
 }
 
 fn run_stdio_loop<R: BufRead, W: Write>(
     reader: R,
     writer: &mut W,
     vault_path: Option<&str>,
+    policy: &McpWritePolicy,
 ) -> Result<(), String> {
     for line_res in reader.lines() {
         let line = line_res.map_err(|e| format!("stdin read error: {}", e))?;
@@ -2151,7 +2880,7 @@ fn run_stdio_loop<R: BufRead, W: Write>(
             continue;
         }
         let response = match serde_json::from_str::<Value>(trimmed) {
-            Ok(payload) => handle_mcp_payload(payload, vault_path, false).response,
+            Ok(payload) => handle_mcp_payload(payload, vault_path, false, policy).response,
             Err(e) => Some(rpc_error(Value::Null, -32700, format!("Parse error: {}", e))),
         };
         if let Some(resp) = response {
@@ -2215,6 +2944,7 @@ mod tests {
     fn mcp_initialize_tools_and_resources_work() {
         let vault = make_temp_vault("protocol");
         let vault_str = vault.to_string_lossy().to_string();
+        let ro_policy = McpWritePolicy::default();
 
         // 1. initialize
         let init = handle_mcp_payload(
@@ -2226,6 +2956,7 @@ mod tests {
             }),
             Some(&vault_str),
             false,
+            &ro_policy,
         );
         assert!(init.is_initialize);
         let init_resp = init.response.unwrap();
@@ -2237,6 +2968,7 @@ mod tests {
             json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
             Some(&vault_str),
             false,
+            &ro_policy,
         );
         assert!(notif.response.is_none());
 
@@ -2250,6 +2982,7 @@ mod tests {
             }),
             Some(&vault_str),
             false,
+            &ro_policy,
         )
         .response
         .unwrap();
@@ -2269,6 +3002,7 @@ mod tests {
             }),
             Some(&vault_str),
             false,
+            &ro_policy,
         )
         .response
         .unwrap();
@@ -2287,6 +3021,7 @@ mod tests {
             }),
             Some(&vault_str),
             false,
+            &ro_policy,
         )
         .response
         .unwrap();
@@ -2299,6 +3034,7 @@ mod tests {
             json!({ "jsonrpc": "2.0", "id": 5, "method": "resources/list" }),
             Some(&vault_str),
             false,
+            &ro_policy,
         )
         .response
         .unwrap();
@@ -2318,6 +3054,7 @@ mod tests {
             }),
             Some(&vault_str),
             false,
+            &ro_policy,
         )
         .response
         .unwrap();
@@ -2336,6 +3073,7 @@ mod tests {
             }),
             Some(&vault_str),
             false,
+            &ro_policy,
         )
         .response
         .unwrap();
@@ -2353,6 +3091,7 @@ mod tests {
             }),
             Some(&vault_str),
             false,
+            &ro_policy,
         )
         .response
         .unwrap();
@@ -2367,6 +3106,7 @@ mod tests {
     fn mcp_blocks_hidden_traversal_and_locked_state() {
         let vault = make_temp_vault("security");
         let vault_str = vault.to_string_lossy().to_string();
+        let ro_policy = McpWritePolicy::default();
 
         for forbidden in [
             ".vault-secrets/vault.mvsec",
@@ -2384,6 +3124,7 @@ mod tests {
                 }),
                 Some(&vault_str),
                 false,
+                &ro_policy,
             )
             .response
             .unwrap();
@@ -2404,6 +3145,7 @@ mod tests {
             }),
             Some(&vault_str),
             true,
+            &ro_policy,
         )
         .response
         .unwrap();
@@ -2412,6 +3154,207 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("locked"));
+
+        let _ = fs::remove_dir_all(&vault);
+    }
+
+    #[test]
+    fn mcp_write_tools_respect_opt_in_folder_scope_and_no_delete() {
+        let vault = make_temp_vault("write");
+        let vault_str = vault.to_string_lossy().to_string();
+        let ro_policy = McpWritePolicy::default();
+
+        // 1. Read-only mode hides write tools and rejects write calls
+        let ro_tools = handle_mcp_payload(
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }),
+            Some(&vault_str),
+            false,
+            &ro_policy,
+        )
+        .response
+        .unwrap();
+        let ro_names: Vec<&str> = ro_tools["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap())
+            .collect();
+        assert!(!ro_names.contains(&"create_note"));
+        assert!(!ro_names.contains(&"append_to_note"));
+        assert!(!ro_names.contains(&"update_note"));
+        assert!(!ro_names.contains(&"delete_note"));
+
+        let ro_create = handle_mcp_payload(
+            json!({
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": { "name": "create_note", "arguments": { "path": "AI-Memory/test.md", "content": "hi" } }
+            }),
+            Some(&vault_str),
+            false,
+            &ro_policy,
+        )
+        .response
+        .unwrap();
+        assert_eq!(ro_create["result"]["isError"], true);
+
+        // 2. Opt-in write mode with folder scope
+        let scoped_policy = McpWritePolicy {
+            allow_write: true,
+            allowed_write_folders: vec!["AI-Memory".to_string(), "Projects".to_string()],
+        };
+
+        let rw_tools = handle_mcp_payload(
+            json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" }),
+            Some(&vault_str),
+            false,
+            &scoped_policy,
+        )
+        .response
+        .unwrap();
+        let rw_names: Vec<&str> = rw_tools["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap())
+            .collect();
+        assert!(rw_names.contains(&"create_note"));
+        assert!(rw_names.contains(&"append_to_note"));
+        assert!(rw_names.contains(&"update_note"));
+        assert!(rw_names.contains(&"create_folder"));
+        // Deletion is NEVER exposed
+        assert!(!rw_names.iter().any(|n| n.contains("delete") || n.contains("remove")));
+
+        // 3. Writes outside allowed_write_folders are rejected
+        for blocked in [
+            "Welcome.md",
+            "Random/outside.md",
+            ".vault-secrets/new.md",
+            ".git/hooks.md",
+            "AI-Memory/../../escape.md",
+            "AI-Memory/script.sh",
+        ] {
+            let res = handle_mcp_payload(
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "tools/call",
+                    "params": { "name": "create_note", "arguments": { "path": blocked, "content": "x" } }
+                }),
+                Some(&vault_str),
+                false,
+                &scoped_policy,
+            )
+            .response
+            .unwrap();
+            assert_eq!(
+                res["result"]["isError"], true,
+                "Expected write to '{}' to be blocked",
+                blocked
+            );
+        }
+
+        // 4. create_folder & create_note inside AI-Memory succeed and emit mutation event
+        let folder_out = handle_mcp_payload(
+            json!({
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "tools/call",
+                "params": { "name": "create_folder", "arguments": { "path": "AI-Memory/ProjectAlpha" } }
+            }),
+            Some(&vault_str),
+            false,
+            &scoped_policy,
+        );
+        assert_eq!(folder_out.response.unwrap()["result"]["isError"], false);
+        assert_eq!(folder_out.mutated.unwrap().path, "AI-Memory/ProjectAlpha");
+
+        let created = handle_mcp_payload(
+            json!({
+                "jsonrpc": "2.0",
+                "id": 6,
+                "method": "tools/call",
+                "params": {
+                    "name": "create_note",
+                    "arguments": {
+                        "path": "AI-Memory/ProjectAlpha/Memory",
+                        "content": "# Project Alpha\n\n- Decision 1: Use Rust"
+                    }
+                }
+            }),
+            Some(&vault_str),
+            false,
+            &scoped_policy,
+        );
+        assert_eq!(created.response.unwrap()["result"]["isError"], false);
+        assert_eq!(created.mutated.unwrap().path, "AI-Memory/ProjectAlpha/Memory.md");
+
+        // Duplicate create without overwrite fails
+        let dup = handle_mcp_payload(
+            json!({
+                "jsonrpc": "2.0",
+                "id": 7,
+                "method": "tools/call",
+                "params": { "name": "create_note", "arguments": { "path": "AI-Memory/ProjectAlpha/Memory.md", "content": "overwrite?" } }
+            }),
+            Some(&vault_str),
+            false,
+            &scoped_policy,
+        )
+        .response
+        .unwrap();
+        assert_eq!(dup["result"]["isError"], true);
+
+        // 5. append_to_note appends cleanly
+        let appended = handle_mcp_payload(
+            json!({
+                "jsonrpc": "2.0",
+                "id": 8,
+                "method": "tools/call",
+                "params": {
+                    "name": "append_to_note",
+                    "arguments": {
+                        "path": "AI-Memory/ProjectAlpha/Memory.md",
+                        "content": "- Decision 2: Add MCP write support"
+                    }
+                }
+            }),
+            Some(&vault_str),
+            false,
+            &scoped_policy,
+        )
+        .response
+        .unwrap();
+        assert_eq!(appended["result"]["isError"], false);
+
+        // 6. update_note supports targeted find/replace
+        let patched = handle_mcp_payload(
+            json!({
+                "jsonrpc": "2.0",
+                "id": 9,
+                "method": "tools/call",
+                "params": {
+                    "name": "update_note",
+                    "arguments": {
+                        "path": "AI-Memory/ProjectAlpha/Memory.md",
+                        "find": "Decision 1: Use Rust",
+                        "replace": "Decision 1: Use Rust + Tauri v2"
+                    }
+                }
+            }),
+            Some(&vault_str),
+            false,
+            &scoped_policy,
+        )
+        .response
+        .unwrap();
+        assert_eq!(patched["result"]["isError"], false);
+
+        let final_content =
+            fs::read_to_string(vault.join("AI-Memory/ProjectAlpha/Memory.md")).unwrap();
+        assert!(final_content.contains("Decision 1: Use Rust + Tauri v2"));
+        assert!(final_content.contains("Decision 2: Add MCP write support"));
 
         let _ = fs::remove_dir_all(&vault);
     }
@@ -2427,7 +3370,13 @@ mod tests {
             "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"get_vault_info\",\"arguments\":{}}}\n"
         );
         let mut output = Vec::new();
-        run_stdio_loop(Cursor::new(input.as_bytes()), &mut output, Some(&vault_str)).unwrap();
+        run_stdio_loop(
+            Cursor::new(input.as_bytes()),
+            &mut output,
+            Some(&vault_str),
+            &McpWritePolicy::default(),
+        )
+        .unwrap();
 
         let out_str = String::from_utf8(output).unwrap();
         let lines: Vec<&str> = out_str.lines().collect();
@@ -2437,6 +3386,8 @@ mod tests {
         let info: Value =
             serde_json::from_str(second["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
         assert_eq!(info["totalNotes"], 3);
+        assert_eq!(info["allowWrite"], false);
+        assert_eq!(info["allowDelete"], false);
 
         let _ = fs::remove_dir_all(&vault);
     }

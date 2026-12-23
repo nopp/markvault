@@ -161,7 +161,7 @@ export function StatusBar({
           onClick={() => onOpenSettings("mcp")}
           title={
             mcpStatus?.running
-              ? `MCP Server active on ${mcpStatus.endpoint} (click to configure)`
+              ? `MCP Server active (${mcpStatus.allowWrite ? "Read & Write, no delete" : "Read-Only"}) on ${mcpStatus.endpoint}`
               : "Configure MCP Server for AI assistants"
           }
           className={`flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 transition hover:bg-white/10 ${
@@ -171,7 +171,9 @@ export function StatusBar({
           }`}
         >
           <Plug className="h-3 w-3" />
-          <span className="text-[10.5px]">MCP</span>
+          <span className="text-[10.5px]">
+            {mcpStatus?.running && mcpStatus.allowWrite ? "MCP R/W" : "MCP"}
+          </span>
           {mcpStatus?.running && (
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
           )}

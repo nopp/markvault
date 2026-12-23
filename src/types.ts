@@ -139,6 +139,8 @@ export interface McpStatus {
   endpoint: string;
   requireAuth: boolean;
   authToken: string;
+  allowWrite: boolean;
+  allowedWriteFolders: string[];
   activeVaultPath: string | null;
   locked: boolean;
   executablePath: string;
@@ -146,4 +148,9 @@ export interface McpStatus {
   lastRequestAt: string | null;
   lastMethod: string | null;
   lastError: string | null;
+}
+
+export interface McpVaultChangedEvent {
+  action: string;
+  path: string;
 }

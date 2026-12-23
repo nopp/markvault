@@ -657,7 +657,7 @@ export async function changeSecretVaultPassword(
   });
 }
 
-// --- MCP Server (AI Read-Only Integration) ---
+// --- MCP Server (AI Read/Write Integration) ---
 
 let demoMcpStatus: McpStatus = {
   enabled: true,
@@ -666,6 +666,8 @@ let demoMcpStatus: McpStatus = {
   endpoint: "http://127.0.0.1:27124/mcp",
   requireAuth: true,
   authToken: "mv_demo_token_4f8a92c1e6b03d71a928f4c3",
+  allowWrite: false,
+  allowedWriteFolders: ["AI-Memory"],
   activeVaultPath: "/PersonalVault",
   locked: false,
   executablePath: "/Applications/MarkVault.app/Contents/MacOS/MarkVault",
@@ -686,6 +688,8 @@ export async function updateMcpConfig(
   enabled: boolean,
   port: number,
   requireAuth: boolean,
+  allowWrite?: boolean,
+  allowedWriteFolders?: string[],
 ): Promise<McpStatus> {
   if (!isTauriRuntime()) {
     demoMcpStatus = {
@@ -695,11 +699,20 @@ export async function updateMcpConfig(
       port,
       endpoint: `http://127.0.0.1:${port}/mcp`,
       requireAuth,
+      allowWrite: allowWrite ?? demoMcpStatus.allowWrite,
+      allowedWriteFolders:
+        allowedWriteFolders ?? demoMcpStatus.allowedWriteFolders,
       lastError: null,
     };
     return { ...demoMcpStatus };
   }
-  return invoke<McpStatus>("update_mcp_config", { enabled, port, requireAuth });
+  return invoke<McpStatus>("update_mcp_config", {
+    enabled,
+    port,
+    requireAuth,
+    allowWrite: allowWrite ?? null,
+    allowedWriteFolders: allowedWriteFolders ?? null,
+  });
 }
 
 export async function regenerateMcpToken(): Promise<McpStatus> {
