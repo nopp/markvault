@@ -1972,17 +1972,25 @@ fn handle_single_request(
             };
 
             let instructions = if policy.allow_write {
+                let primary_folder = policy
+                    .allowed_write_folders
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| "AI-Memory".to_string());
                 let scope = if policy.allowed_write_folders.is_empty() {
                     "any non-hidden folder in the vault".to_string()
                 } else {
                     format!("folder(s): {}", policy.allowed_write_folders.join(", "))
                 };
                 format!(
-                    "MarkVault MCP server (read & write, no delete). Use read tools (list_notes, read_note, read_notes, search_notes, list_tags, find_backlinks, get_vault_info) or write tools (create_note, append_to_note, update_note, create_folder) scoped to {}. Deletion and access to hidden encrypted notes (.vault-secrets) are never permitted.",
-                    scope
+                    "MarkVault MCP server (read & write, no delete) acting as persistent Markdown memory. \
+At the start of a project task, proactively check prior context with list_notes(folder=\"{}\") or search_notes. \
+When key architecture decisions, non-obvious bug fixes, repo conventions, or user preferences emerge—or when asked to remember something—persist concise notes using append_to_note (with createIfMissing=true) or create_note inside \"{}/\", and use update_note (find/replace) to revise outdated facts. \
+Write scope: {}. Deletion and access to hidden encrypted notes (.vault-secrets) are never permitted; never store secrets or tokens in notes.",
+                    primary_folder, primary_folder, scope
                 )
             } else {
-                "MarkVault read-only MCP server. Use tools (list_notes, read_note, read_notes, search_notes, list_tags, find_backlinks, get_vault_info) or resources (markvault://note/{path}) to inspect Markdown notes in the user's vault. Hidden encrypted notes (.vault-secrets) are never exposed.".to_string()
+                "MarkVault read-only MCP server. Proactively use list_notes, search_notes, read_note, read_notes, list_tags, find_backlinks, get_vault_info, or resources (markvault://note/{path}) to retrieve relevant user notes and project context. Hidden encrypted notes (.vault-secrets) are never exposed.".to_string()
             };
 
             let result = json!({
@@ -2776,12 +2784,546 @@ fn handle_http_connection(mut stream: TcpStream, context: Arc<Mutex<McpSharedCon
 }
 
 // ---------------------------------------------------------------------------
-// Stdio Transport (`markvault --mcp [--vault <PATH>] [--allow-write] [--write-folders <CSV>]`)
+// 1-Click AI Agent Auto-Configuration (Antigravity, Claude Code, Cursor, Claude Desktop)
+// ---------------------------------------------------------------------------
+
+const RULE_START_MARKER: &str = "<!-- markvault-mcp-memory:start -->";
+const RULE_END_MARKER: &str = "<!-- markvault-mcp-memory:end -->";
+const AGENT_IDS: &[&str] = &["antigravity", "claude-code", "cursor", "claude-desktop"];
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpAgentTargetStatus {
+    pub id: String,
+    pub name: String,
+    pub mcp_config_path: String,
+    pub rule_path: Option<String>,
+    pub detected: bool,
+    pub configured: bool,
+    pub rule_configured: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpAgentActionResult {
+    pub target: String,
+    pub message: String,
+    pub updated_files: Vec<String>,
+    pub targets: Vec<McpAgentTargetStatus>,
+}
+
+struct AgentSpec {
+    id: &'static str,
+    name: &'static str,
+    detect_dir: PathBuf,
+    mcp_config_path: PathBuf,
+    rule_path: Option<PathBuf>,
+    dedicated_mdc: bool,
+}
+
+fn resolve_home_dir() -> Result<PathBuf, String> {
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(p) = std::env::var_os("USERPROFILE") {
+            return Ok(PathBuf::from(p));
+        }
+    }
+    if let Some(p) = std::env::var_os("HOME") {
+        return Ok(PathBuf::from(p));
+    }
+    Err("Could not determine user home directory.".to_string())
+}
+
+fn claude_desktop_dir(home: &Path) -> PathBuf {
+    #[cfg(target_os = "macos")]
+    {
+        home.join("Library")
+            .join("Application Support")
+            .join("Claude")
+    }
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            return PathBuf::from(appdata).join("Claude");
+        }
+        home.join("AppData").join("Roaming").join("Claude")
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
+            return PathBuf::from(xdg).join("Claude");
+        }
+        home.join(".config").join("Claude")
+    }
+}
+
+fn build_agent_spec(home: &Path, id: &str) -> Result<AgentSpec, String> {
+    match id {
+        "antigravity" => Ok(AgentSpec {
+            id: "antigravity",
+            name: "Antigravity",
+            detect_dir: home.join(".gemini"),
+            mcp_config_path: home.join(".gemini").join("config").join("mcp_config.json"),
+            rule_path: Some(home.join(".gemini").join("config").join("GEMINI.md")),
+            dedicated_mdc: false,
+        }),
+        "claude-code" => Ok(AgentSpec {
+            id: "claude-code",
+            name: "Claude Code",
+            detect_dir: home.join(".claude"),
+            mcp_config_path: home.join(".claude.json"),
+            rule_path: Some(home.join(".claude").join("CLAUDE.md")),
+            dedicated_mdc: false,
+        }),
+        "cursor" => Ok(AgentSpec {
+            id: "cursor",
+            name: "Cursor",
+            detect_dir: home.join(".cursor"),
+            mcp_config_path: home.join(".cursor").join("mcp.json"),
+            rule_path: Some(
+                home.join(".cursor")
+                    .join("rules")
+                    .join("markvault-memory.mdc"),
+            ),
+            dedicated_mdc: true,
+        }),
+        "claude-desktop" => {
+            let dir = claude_desktop_dir(home);
+            Ok(AgentSpec {
+                id: "claude-desktop",
+                name: "Claude Desktop",
+                mcp_config_path: dir.join("claude_desktop_config.json"),
+                detect_dir: dir,
+                rule_path: None,
+                dedicated_mdc: false,
+            })
+        }
+        other => Err(format!(
+            "Unsupported agent target '{}'. Supported: antigravity, claude-code, cursor, claude-desktop.",
+            other
+        )),
+    }
+}
+
+fn build_memory_rule_markdown(policy: &McpWritePolicy) -> String {
+    let folder = policy
+        .allowed_write_folders
+        .first()
+        .cloned()
+        .unwrap_or_else(|| "AI-Memory".to_string());
+
+    if !policy.allow_write {
+        return "# Persistent Knowledge Base (MarkVault MCP)\n\n\
+Use the `markvault` MCP server as a read-only reference for personal and project notes.\n\n\
+- At the start of tasks involving existing projects or user preferences, call `list_notes` or `search_notes` to recover relevant context.\n\
+- Use `read_note` or `read_notes` to inspect matching Markdown files.\n\
+- Hidden encrypted notes are never exposed."
+            .to_string();
+    }
+
+    format!(
+        "# Persistent Agent Memory (MarkVault MCP)\n\n\
+Use the `markvault` MCP server as persistent Markdown memory across sessions, storing notes under `{folder}/`.\n\n\
+## Reading memory\n\
+- At the start of a project task, check `list_notes(folder: \"{folder}\")` or call `search_notes` with the project name/topic to recover prior decisions, conventions, and resolved issues.\n\n\
+## Writing memory\n\
+- When a key architectural decision is made, a non-obvious bug is solved, a repo convention is discovered, or the user asks you to remember something:\n\
+  - Append concise dated entries with `append_to_note(path: \"{folder}/<project>.md\", content: \"...\", createIfMissing: true)`.\n\
+  - Use `update_note` (`find`/`replace`) to update outdated facts instead of duplicating them.\n\
+  - Never store passwords, API keys, or secrets in memory notes.",
+        folder = folder
+    )
+}
+
+fn build_agent_mcp_server_entry(
+    executable: &str,
+    vault_path: Option<&str>,
+    policy: &McpWritePolicy,
+) -> Value {
+    let mut args = vec!["--mcp".to_string()];
+    if let Some(vp) = vault_path.map(str::trim).filter(|s| !s.is_empty()) {
+        args.push("--vault".to_string());
+        args.push(vp.to_string());
+    }
+    if policy.allow_write {
+        args.push("--allow-write".to_string());
+        if !policy.allowed_write_folders.is_empty() {
+            args.push("--write-folders".to_string());
+            args.push(policy.allowed_write_folders.join(","));
+        }
+    }
+    json!({
+        "command": executable,
+        "args": args,
+    })
+}
+
+fn json_has_markvault_mcp(path: &Path) -> bool {
+    let Ok(raw) = fs::read_to_string(path) else {
+        return false;
+    };
+    let Ok(val) = serde_json::from_str::<Value>(&raw) else {
+        return false;
+    };
+    val.get("mcpServers")
+        .and_then(Value::as_object)
+        .map(|m| m.contains_key("markvault"))
+        .unwrap_or(false)
+}
+
+fn rule_has_markvault_block(path: &Path, dedicated_mdc: bool) -> bool {
+    if dedicated_mdc {
+        return path.exists();
+    }
+    let Ok(raw) = fs::read_to_string(path) else {
+        return false;
+    };
+    raw.contains(RULE_START_MARKER) && raw.contains(RULE_END_MARKER)
+}
+
+fn backup_once_if_exists(path: &Path) {
+    if !path.exists() {
+        return;
+    }
+    let mut bak_os = path.as_os_str().to_os_string();
+    bak_os.push(".markvault.bak");
+    let bak_path = PathBuf::from(bak_os);
+    if !bak_path.exists() {
+        let _ = fs::copy(path, &bak_path);
+    }
+}
+
+fn upsert_json_mcp_server(path: &Path, server_entry: Value) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create directory {}: {}", parent.display(), e))?;
+    }
+
+    let mut root = if path.exists() {
+        let raw = fs::read_to_string(path)
+            .map_err(|e| format!("Failed to read {}: {}", path.display(), e))?;
+        if raw.trim().is_empty() {
+            json!({})
+        } else {
+            let parsed: Value = serde_json::from_str(&raw).map_err(|e| {
+                format!(
+                    "Existing config {} is not valid JSON (refusing to overwrite): {}",
+                    path.display(),
+                    e
+                )
+            })?;
+            if !parsed.is_object() {
+                return Err(format!(
+                    "Existing config {} must contain a JSON object.",
+                    path.display()
+                ));
+            }
+            parsed
+        }
+    } else {
+        json!({})
+    };
+
+    backup_once_if_exists(path);
+
+    let root_obj = root
+        .as_object_mut()
+        .ok_or_else(|| "Root config is not a JSON object.".to_string())?;
+    let servers = root_obj
+        .entry("mcpServers".to_string())
+        .or_insert_with(|| json!({}));
+    let servers_obj = servers.as_object_mut().ok_or_else(|| {
+        format!(
+            "Field 'mcpServers' in {} is not a JSON object.",
+            path.display()
+        )
+    })?;
+    servers_obj.insert("markvault".to_string(), server_entry);
+
+    let pretty = serde_json::to_string_pretty(&root)
+        .map_err(|e| format!("Failed to serialize MCP config: {}", e))?;
+    fs::write(path, format!("{}\n", pretty))
+        .map_err(|e| format!("Failed to write {}: {}", path.display(), e))
+}
+
+fn remove_json_mcp_server(path: &Path) -> Result<bool, String> {
+    if !path.exists() {
+        return Ok(false);
+    }
+    let raw = fs::read_to_string(path)
+        .map_err(|e| format!("Failed to read {}: {}", path.display(), e))?;
+    if raw.trim().is_empty() {
+        return Ok(false);
+    }
+    let mut root: Value = serde_json::from_str(&raw)
+        .map_err(|e| format!("Existing config {} is not valid JSON: {}", path.display(), e))?;
+    let removed = root
+        .as_object_mut()
+        .and_then(|o| o.get_mut("mcpServers"))
+        .and_then(Value::as_object_mut)
+        .and_then(|m| m.remove("markvault"))
+        .is_some();
+    if removed {
+        let pretty = serde_json::to_string_pretty(&root)
+            .map_err(|e| format!("Failed to serialize MCP config: {}", e))?;
+        fs::write(path, format!("{}\n", pretty))
+            .map_err(|e| format!("Failed to write {}: {}", path.display(), e))?;
+    }
+    Ok(removed)
+}
+
+fn upsert_memory_rule_file(
+    path: &Path,
+    rule_body: &str,
+    dedicated_mdc: bool,
+) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create directory {}: {}", parent.display(), e))?;
+    }
+
+    if dedicated_mdc {
+        let content = format!(
+            "---\ndescription: MarkVault persistent Markdown memory via MCP\nalwaysApply: true\n---\n\n{}\n",
+            rule_body.trim()
+        );
+        return fs::write(path, content)
+            .map_err(|e| format!("Failed to write {}: {}", path.display(), e));
+    }
+
+    let wrapped = format!(
+        "{}\n{}\n{}",
+        RULE_START_MARKER,
+        rule_body.trim(),
+        RULE_END_MARKER
+    );
+
+    let next_content = if path.exists() {
+        backup_once_if_exists(path);
+        let existing = fs::read_to_string(path)
+            .map_err(|e| format!("Failed to read {}: {}", path.display(), e))?;
+        if let (Some(start), Some(end_rel)) = (
+            existing.find(RULE_START_MARKER),
+            existing.find(RULE_END_MARKER),
+        ) {
+            if start < end_rel {
+                let end = end_rel + RULE_END_MARKER.len();
+                let mut replaced = String::with_capacity(existing.len() + wrapped.len());
+                replaced.push_str(&existing[..start]);
+                replaced.push_str(&wrapped);
+                replaced.push_str(&existing[end..]);
+                replaced
+            } else {
+                format!("{}\n\n{}\n", existing.trim_end(), wrapped)
+            }
+        } else if existing.trim().is_empty() {
+            format!("{}\n", wrapped)
+        } else {
+            format!("{}\n\n{}\n", existing.trim_end(), wrapped)
+        }
+    } else {
+        format!("{}\n", wrapped)
+    };
+
+    fs::write(path, next_content)
+        .map_err(|e| format!("Failed to write {}: {}", path.display(), e))
+}
+
+fn remove_memory_rule_file(path: &Path, dedicated_mdc: bool) -> Result<bool, String> {
+    if !path.exists() {
+        return Ok(false);
+    }
+    if dedicated_mdc {
+        fs::remove_file(path)
+            .map_err(|e| format!("Failed to remove {}: {}", path.display(), e))?;
+        return Ok(true);
+    }
+    let existing = fs::read_to_string(path)
+        .map_err(|e| format!("Failed to read {}: {}", path.display(), e))?;
+    let (Some(start), Some(end_rel)) = (
+        existing.find(RULE_START_MARKER),
+        existing.find(RULE_END_MARKER),
+    ) else {
+        return Ok(false);
+    };
+    if start >= end_rel {
+        return Ok(false);
+    }
+    let end = end_rel + RULE_END_MARKER.len();
+    let before = existing[..start].trim_end();
+    let after = existing[end..].trim_start();
+    let next = match (before.is_empty(), after.is_empty()) {
+        (true, true) => String::new(),
+        (true, false) => format!("{}\n", after),
+        (false, true) => format!("{}\n", before),
+        (false, false) => format!("{}\n\n{}\n", before, after),
+    };
+    fs::write(path, next).map_err(|e| format!("Failed to write {}: {}", path.display(), e))?;
+    Ok(true)
+}
+
+fn inspect_agent_targets(home: &Path) -> Vec<McpAgentTargetStatus> {
+    let mut list = Vec::new();
+    for &id in AGENT_IDS {
+        let Ok(spec) = build_agent_spec(home, id) else {
+            continue;
+        };
+        let detected = spec.detect_dir.exists() || spec.mcp_config_path.exists();
+        let configured = json_has_markvault_mcp(&spec.mcp_config_path);
+        let rule_configured = spec
+            .rule_path
+            .as_ref()
+            .map(|p| rule_has_markvault_block(p, spec.dedicated_mdc))
+            .unwrap_or(false);
+        list.push(McpAgentTargetStatus {
+            id: spec.id.to_string(),
+            name: spec.name.to_string(),
+            mcp_config_path: spec.mcp_config_path.to_string_lossy().to_string(),
+            rule_path: spec
+                .rule_path
+                .map(|p| p.to_string_lossy().to_string()),
+            detected,
+            configured,
+            rule_configured,
+        });
+    }
+    list
+}
+
+fn configure_agent_at(
+    home: &Path,
+    target_id: &str,
+    executable: &str,
+    vault_path: Option<&str>,
+    policy: &McpWritePolicy,
+    include_rule: bool,
+) -> Result<(String, Vec<String>), String> {
+    let spec = build_agent_spec(home, target_id)?;
+    let entry = build_agent_mcp_server_entry(executable, vault_path, policy);
+    upsert_json_mcp_server(&spec.mcp_config_path, entry)?;
+
+    let mut updated = vec![spec.mcp_config_path.to_string_lossy().to_string()];
+
+    if include_rule {
+        if let Some(ref rule_path) = spec.rule_path {
+            let body = build_memory_rule_markdown(policy);
+            upsert_memory_rule_file(rule_path, &body, spec.dedicated_mdc)?;
+            updated.push(rule_path.to_string_lossy().to_string());
+        }
+    }
+
+    let msg = if include_rule && spec.rule_path.is_some() {
+        format!(
+            "{} configured with MarkVault MCP + global memory rule. Restart {} to apply.",
+            spec.name, spec.name
+        )
+    } else {
+        format!(
+            "{} configured with MarkVault MCP. Restart {} to apply.",
+            spec.name, spec.name
+        )
+    };
+
+    Ok((msg, updated))
+}
+
+fn remove_agent_at(home: &Path, target_id: &str) -> Result<(String, Vec<String>), String> {
+    let spec = build_agent_spec(home, target_id)?;
+    let mut updated = Vec::new();
+
+    if remove_json_mcp_server(&spec.mcp_config_path)? {
+        updated.push(spec.mcp_config_path.to_string_lossy().to_string());
+    }
+    if let Some(ref rule_path) = spec.rule_path {
+        if remove_memory_rule_file(rule_path, spec.dedicated_mdc)? {
+            updated.push(rule_path.to_string_lossy().to_string());
+        }
+    }
+
+    let msg = if updated.is_empty() {
+        format!("No MarkVault configuration found in {}.", spec.name)
+    } else {
+        format!(
+            "Removed MarkVault MCP configuration from {}.",
+            spec.name
+        )
+    };
+    Ok((msg, updated))
+}
+
+#[tauri::command]
+pub fn list_mcp_agent_targets() -> Result<Vec<McpAgentTargetStatus>, String> {
+    let home = resolve_home_dir()?;
+    Ok(inspect_agent_targets(&home))
+}
+
+#[tauri::command]
+pub fn configure_mcp_agent(
+    state: tauri::State<'_, McpServerState>,
+    target: String,
+    include_rule: Option<bool>,
+) -> Result<McpAgentActionResult, String> {
+    let home = resolve_home_dir()?;
+    let (vault_path, policy) = {
+        let cfg = state.config.lock().unwrap();
+        let ctx = state.context.lock().unwrap();
+        let vp = ctx
+            .vault_path
+            .clone()
+            .or_else(|| cfg.active_vault_path.clone());
+        let pol = McpWritePolicy {
+            allow_write: cfg.allow_write,
+            allowed_write_folders: cfg.allowed_write_folders.clone(),
+        };
+        (vp, pol)
+    };
+
+    let exe = current_executable_path();
+    let (message, updated_files) = configure_agent_at(
+        &home,
+        target.trim(),
+        &exe,
+        vault_path.as_deref(),
+        &policy,
+        include_rule.unwrap_or(true),
+    )?;
+
+    Ok(McpAgentActionResult {
+        target,
+        message,
+        updated_files,
+        targets: inspect_agent_targets(&home),
+    })
+}
+
+#[tauri::command]
+pub fn remove_mcp_agent_config(target: String) -> Result<McpAgentActionResult, String> {
+    let home = resolve_home_dir()?;
+    let (message, updated_files) = remove_agent_at(&home, target.trim())?;
+    Ok(McpAgentActionResult {
+        target,
+        message,
+        updated_files,
+        targets: inspect_agent_targets(&home),
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Stdio Transport & CLI (`--mcp`, `--setup-mcp <target>`)
 // ---------------------------------------------------------------------------
 
 pub fn try_run_stdio_from_args() -> Option<i32> {
     let args: Vec<String> = std::env::args().collect();
-    if !args.iter().any(|a| a == "--mcp") {
+    let is_mcp = args.iter().any(|a| a == "--mcp");
+    let setup_target = args.iter().enumerate().find_map(|(i, a)| {
+        if a == "--setup-mcp" {
+            args.get(i + 1).cloned().or_else(|| Some("all".to_string()))
+        } else {
+            a.strip_prefix("--setup-mcp=").map(str::to_string)
+        }
+    });
+
+    if !is_mcp && setup_target.is_none() {
         return None;
     }
 
@@ -2839,13 +3381,65 @@ pub fn try_run_stdio_from_args() -> Option<i32> {
         }
     };
 
+    let saved_cfg = default_os_config_file_path().and_then(|p| load_config(&p).ok());
     let vault_path = vault_arg
         .or_else(|| std::env::var("MARKVAULT_VAULT_PATH").ok())
-        .or_else(|| {
-            default_os_config_file_path()
-                .and_then(|p| load_config(&p).ok())
-                .and_then(|cfg| cfg.active_vault_path)
-        });
+        .or_else(|| saved_cfg.as_ref().and_then(|cfg| cfg.active_vault_path.clone()));
+
+    if let Some(target_raw) = setup_target {
+        let home = match resolve_home_dir() {
+            Ok(h) => h,
+            Err(e) => {
+                let _ = writeln!(io::stderr(), "markvault setup error: {}", e);
+                return Some(1);
+            }
+        };
+        let policy = McpWritePolicy {
+            allow_write: allow_write || saved_cfg.as_ref().map(|c| c.allow_write).unwrap_or(false),
+            allowed_write_folders: if allowed_write_folders.is_empty() {
+                saved_cfg
+                    .as_ref()
+                    .map(|c| c.allowed_write_folders.clone())
+                    .unwrap_or_default()
+            } else {
+                allowed_write_folders
+            },
+        };
+        let exe = current_executable_path();
+        let target_ids: Vec<String> = if target_raw.eq_ignore_ascii_case("all") {
+            inspect_agent_targets(&home)
+                .into_iter()
+                .filter(|t| t.detected)
+                .map(|t| t.id)
+                .collect()
+        } else {
+            vec![target_raw]
+        };
+
+        if target_ids.is_empty() {
+            let _ = writeln!(
+                io::stderr(),
+                "No AI agents detected automatically. Pass a specific target: antigravity, claude-code, cursor, or claude-desktop."
+            );
+            return Some(1);
+        }
+
+        for id in target_ids {
+            match configure_agent_at(&home, &id, &exe, vault_path.as_deref(), &policy, true) {
+                Ok((msg, files)) => {
+                    let _ = writeln!(io::stdout(), "✓ {}", msg);
+                    for f in files {
+                        let _ = writeln!(io::stdout(), "  - {}", f);
+                    }
+                }
+                Err(err) => {
+                    let _ = writeln!(io::stderr(), "✗ Failed to configure {}: {}", id, err);
+                    return Some(1);
+                }
+            }
+        }
+        return Some(0);
+    }
 
     let policy = McpWritePolicy {
         allow_write,
@@ -3461,6 +4055,121 @@ mod tests {
 
         server.stop();
         let _ = fs::remove_dir_all(&vault);
+    }
+
+    #[test]
+    fn agent_auto_configure_merges_json_rules_idempotently_and_removes_cleanly() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let fake_home = std::env::temp_dir().join(format!("markvault-agent-setup-{}", nanos));
+        fs::create_dir_all(fake_home.join(".gemini/config")).unwrap();
+        fs::create_dir_all(fake_home.join(".cursor")).unwrap();
+
+        // Pre-populate Antigravity config with another MCP server and existing GEMINI.md rules
+        fs::write(
+            fake_home.join(".gemini/config/mcp_config.json"),
+            r#"{ "mcpServers": { "other": { "command": "foo" } } }"#,
+        )
+        .unwrap();
+        fs::write(
+            fake_home.join(".gemini/config/GEMINI.md"),
+            "# My Existing Rules\nAlways write tests.\n",
+        )
+        .unwrap();
+
+        let policy = McpWritePolicy {
+            allow_write: true,
+            allowed_write_folders: vec!["AI-Memory".to_string()],
+        };
+
+        // 1. Configure Antigravity
+        let (_, files) = configure_agent_at(
+            &fake_home,
+            "antigravity",
+            "/Applications/MarkVault.app/Contents/MacOS/MarkVault",
+            Some("/Users/test/Vault"),
+            &policy,
+            true,
+        )
+        .unwrap();
+        assert_eq!(files.len(), 2);
+
+        // Preserves existing 'other' MCP server and adds 'markvault'
+        let mcp_json: Value = serde_json::from_str(
+            &fs::read_to_string(fake_home.join(".gemini/config/mcp_config.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(mcp_json["mcpServers"]["other"]["command"], "foo");
+        assert_eq!(
+            mcp_json["mcpServers"]["markvault"]["args"],
+            json!(["--mcp", "--vault", "/Users/test/Vault", "--allow-write", "--write-folders", "AI-Memory"])
+        );
+
+        // Preserves existing GEMINI.md content and appends marker block
+        let gemini_md = fs::read_to_string(fake_home.join(".gemini/config/GEMINI.md")).unwrap();
+        assert!(gemini_md.contains("Always write tests."));
+        assert!(gemini_md.contains(RULE_START_MARKER));
+        assert!(gemini_md.contains("AI-Memory/"));
+
+        // 2. Re-running configure updates in-place (idempotent, no duplicate markers)
+        let policy2 = McpWritePolicy {
+            allow_write: true,
+            allowed_write_folders: vec!["MemoryV2".to_string()],
+        };
+        configure_agent_at(
+            &fake_home,
+            "antigravity",
+            "/Applications/MarkVault.app/Contents/MacOS/MarkVault",
+            Some("/Users/test/Vault"),
+            &policy2,
+            true,
+        )
+        .unwrap();
+        let gemini_md2 = fs::read_to_string(fake_home.join(".gemini/config/GEMINI.md")).unwrap();
+        assert_eq!(gemini_md2.matches(RULE_START_MARKER).count(), 1);
+        assert!(gemini_md2.contains("MemoryV2/"));
+        assert!(!gemini_md2.contains("AI-Memory/"));
+        assert!(gemini_md2.contains("Always write tests."));
+
+        // 3. Configure Cursor writes dedicated .mdc file with alwaysApply: true
+        configure_agent_at(
+            &fake_home,
+            "cursor",
+            "/usr/local/bin/markvault",
+            Some("/Users/test/Vault"),
+            &policy2,
+            true,
+        )
+        .unwrap();
+        let cursor_mdc =
+            fs::read_to_string(fake_home.join(".cursor/rules/markvault-memory.mdc")).unwrap();
+        assert!(cursor_mdc.contains("alwaysApply: true"));
+        assert!(cursor_mdc.contains("MemoryV2/"));
+
+        // Inspect reflects configured states
+        let statuses = inspect_agent_targets(&fake_home);
+        let agy = statuses.iter().find(|s| s.id == "antigravity").unwrap();
+        assert!(agy.detected && agy.configured && agy.rule_configured);
+
+        // 4. Remove leaves user's existing config and rules intact
+        remove_agent_at(&fake_home, "antigravity").unwrap();
+        let mcp_after: Value = serde_json::from_str(
+            &fs::read_to_string(fake_home.join(".gemini/config/mcp_config.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(mcp_after["mcpServers"]["other"]["command"], "foo");
+        assert!(mcp_after["mcpServers"].get("markvault").is_none());
+        let gemini_after =
+            fs::read_to_string(fake_home.join(".gemini/config/GEMINI.md")).unwrap();
+        assert!(gemini_after.contains("Always write tests."));
+        assert!(!gemini_after.contains(RULE_START_MARKER));
+
+        remove_agent_at(&fake_home, "cursor").unwrap();
+        assert!(!fake_home.join(".cursor/rules/markvault-memory.mdc").exists());
+
+        let _ = fs::remove_dir_all(&fake_home);
     }
 
     fn send_raw_http(port: u16, raw: &str) -> String {

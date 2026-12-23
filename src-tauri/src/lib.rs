@@ -60,6 +60,9 @@ pub fn run() {
             mcp::update_mcp_config,
             mcp::regenerate_mcp_token,
             mcp::sync_mcp_context,
+            mcp::list_mcp_agent_targets,
+            mcp::configure_mcp_agent,
+            mcp::remove_mcp_agent_config,
         ])
         .run(tauri::generate_context!())
         .expect("error while running MarkVault");

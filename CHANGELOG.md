@@ -2,6 +2,18 @@
 
 All notable changes to MarkVault are documented in this file.
 
+## [v0.4.0] - 2026-12-23
+
+### Added
+- **1-Click AI Agent Setup (UI & CLI):**
+  - Automatically detects and configures **Antigravity** (`~/.gemini/config/mcp_config.json` + `GEMINI.md`), **Claude Code** (`~/.claude.json` + `CLAUDE.md`), **Cursor** (`~/.cursor/mcp.json` + `.cursor/rules/markvault-memory.mdc` with `alwaysApply: true`), and **Claude Desktop** (`claude_desktop_config.json`) directly from **Settings → MCP (AI)** or via `markvault --setup-mcp all|antigravity|claude-code|cursor|claude-desktop`.
+  - Safely merges into existing configs with automatic `.markvault.bak` backups, idempotent marker blocks (`<!-- markvault-mcp-memory:start/end -->`), and 1-click removal without touching any other MCP servers or user rules.
+- **Automatic Persistent Memory Instructions & Copyable Memory Rule:**
+  - Enriched MCP `initialize.instructions` so connected agents proactively consult prior notes and persist decisions/learnings in the configured memory folder (e.g. `AI-Memory/`) across every chat.
+  - Added a dedicated **Memory Rule** tab under **Settings → MCP (AI) → Connect Your AI Client** for 1-click copy.
+- **One-Line Terminal Installers:**
+  - Published `install.sh` (macOS Universal `.dmg` + Gatekeeper `xattr` + `markvault` CLI symlink; Linux auto `.rpm`/`.deb` or `--appimage`) and `install.ps1` (Windows PowerShell) directly in GitHub Releases and on the product website.
+
 ## [v0.3.2] - 2026-12-23
 
 ### Added

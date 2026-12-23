@@ -1,6 +1,6 @@
 [package]
 name = "markvault"
-version = "0.3.2"
+version = "0.4.0"
 description = "A fast, local-first Markdown notes app with native Git sync"
 authors = ["Carlos Augusto Malucelli"]
 license = "PolyForm-Noncommercial-1.0.0"

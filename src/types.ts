@@ -154,3 +154,20 @@ export interface McpVaultChangedEvent {
   action: string;
   path: string;
 }
+
+export interface McpAgentTargetStatus {
+  id: string;
+  name: string;
+  mcpConfigPath: string;
+  rulePath: string | null;
+  detected: boolean;
+  configured: boolean;
+  ruleConfigured: boolean;
+}
+
+export interface McpAgentActionResult {
+  target: string;
+  message: string;
+  updatedFiles: string[];
+  targets: McpAgentTargetStatus[];
+}

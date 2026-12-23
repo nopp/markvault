@@ -71,3 +71,30 @@ export function buildStdioClientConfig(
     2,
   );
 }
+
+export function buildMemoryRulePrompt(status: McpStatus): string {
+  const memoryFolder = status.allowedWriteFolders[0] || "AI-Memory";
+  if (!status.allowWrite) {
+    return `# Persistent Knowledge Base (MarkVault MCP)
+
+Use the \`markvault\` MCP server as a read-only reference for my personal and project notes.
+
+## When to consult MarkVault
+- At the start of tasks involving my projects, architecture, or preferences, call \`list_notes\` or \`search_notes\` to find relevant context before making assumptions.
+- Use \`read_note\` or \`read_notes\` to inspect the matching Markdown files.
+- Note: Write access is currently disabled (enable "Allow write access" in MarkVault Settings -> MCP to let agents save memory notes).`;
+  }
+
+  return `# Persistent Agent Memory (MarkVault MCP)
+
+Use the \`markvault\` MCP server as persistent Markdown memory across sessions, storing notes under \`${memoryFolder}/\`.
+
+## Reading memory
+- At the start of a project task, check \`list_notes(folder: "${memoryFolder}")\` or call \`search_notes\` with the project name/topic to recover prior decisions, conventions, and resolved issues.
+
+## Writing memory
+- When a key architectural decision is made, a non-obvious bug is solved, a repo convention is discovered, or the user asks you to remember something:
+  - Append concise dated entries with \`append_to_note(path: "${memoryFolder}/<project>.md", content: "...", createIfMissing: true)\`.
+  - Use \`update_note\` (\`find\`/\`replace\`) to update outdated facts instead of duplicating them.
+  - Never store passwords, API keys, or secrets in memory notes.`;
+}

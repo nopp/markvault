@@ -19,7 +19,9 @@ import {
   RefreshCw,
   Shield,
   ShieldCheck,
+  Sparkles,
   Terminal,
+  Trash2,
   Upload,
   X,
 } from "lucide-react";
@@ -28,19 +30,23 @@ import type {
   BackupResult,
   GitStatus,
   LockStatus,
+  McpAgentTargetStatus,
   McpStatus,
   SyncIntervalMinutes,
   VaultSettings,
 } from "../types";
 import {
   backupVault,
+  configureMcpAgent,
   disableAppPassword,
   getMcpStatus,
   inspectBackup,
+  listMcpAgentTargets,
   pickBackupOpenPath,
   pickBackupSavePath,
   pickVaultFolder,
   regenerateMcpToken,
+  removeMcpAgentConfig,
   restoreVault,
   setAppPassword,
   setAutoLockMinutes,
@@ -49,6 +55,7 @@ import {
 import {
   buildClaudeCodeCommand,
   buildHttpClientConfig,
+  buildMemoryRulePrompt,
   buildStdioClientConfig,
   parseWriteFoldersInput,
 } from "../lib/mcpConfig";
@@ -165,8 +172,13 @@ export function SettingsModal({
   const [mcpError, setMcpError] = useState<string | null>(null);
   const [mcpNotice, setMcpNotice] = useState<string | null>(null);
   const [showMcpToken, setShowMcpToken] = useState(false);
-  const [mcpClientTab, setMcpClientTab] = useState<"http" | "claude-code" | "stdio">("http");
+  const [mcpClientTab, setMcpClientTab] = useState<
+    "http" | "claude-code" | "stdio" | "memory-rule"
+  >("http");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [agentTargets, setAgentTargets] = useState<McpAgentTargetStatus[]>([]);
+  const [agentBusyId, setAgentBusyId] = useState<string | null>(null);
+  const [agentIncludeRule, setAgentIncludeRule] = useState(true);
 
   useEffect(() => {
     if (open) {
@@ -204,6 +216,11 @@ export function SettingsModal({
         .catch(() => {});
     };
     refresh();
+    listMcpAgentTargets()
+      .then((targets) => {
+        if (!cancelled) setAgentTargets(targets);
+      })
+      .catch(() => {});
     const id = window.setInterval(refresh, 3000);
     return () => {
       cancelled = true;
@@ -274,10 +291,44 @@ export function SettingsModal({
 
   const handleRefreshMcpStatus = async () => {
     try {
-      const next = await getMcpStatus();
+      const [next, targets] = await Promise.all([
+        getMcpStatus(),
+        listMcpAgentTargets(),
+      ]);
       onUpdateMcpStatus(next);
+      setAgentTargets(targets);
     } catch (err) {
       setMcpError(String(err));
+    }
+  };
+
+  const handleConfigureAgent = async (targetId: string) => {
+    setMcpError(null);
+    setMcpNotice(null);
+    setAgentBusyId(targetId);
+    try {
+      const res = await configureMcpAgent(targetId, agentIncludeRule);
+      setAgentTargets(res.targets);
+      setMcpNotice(res.message);
+    } catch (err) {
+      setMcpError(String(err));
+    } finally {
+      setAgentBusyId(null);
+    }
+  };
+
+  const handleRemoveAgent = async (targetId: string) => {
+    setMcpError(null);
+    setMcpNotice(null);
+    setAgentBusyId(targetId);
+    try {
+      const res = await removeMcpAgentConfig(targetId);
+      setAgentTargets(res.targets);
+      setMcpNotice(res.message);
+    } catch (err) {
+      setMcpError(String(err));
+    } finally {
+      setAgentBusyId(null);
     }
   };
 
@@ -1390,6 +1441,105 @@ export function SettingsModal({
                 </div>
               )}
 
+              {/* 1-Click AI Agent Auto-Configure */}
+              {mcpStatus && agentTargets.length > 0 && (
+                <div className="space-y-3 rounded-lg border border-orange-500/25 bg-[#18181d] p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
+                        <Sparkles className="h-3.5 w-3.5 text-orange-400" />
+                        <span>1-Click Agent Setup (Automatic Memory)</span>
+                      </div>
+                      <p className="text-[11px] text-zinc-400">
+                        Safely merges <code className="text-zinc-300">markvault</code> into your
+                        agent&apos;s MCP config and optionally installs the global memory rule so
+                        every new chat remembers automatically. Existing configs are backed up first.
+                      </p>
+                    </div>
+                  </div>
+
+                  <label className="flex cursor-pointer items-center justify-between gap-3 rounded-md border border-[#2a2a32] bg-[#131317] px-3 py-2 text-[11.5px] text-zinc-300">
+                    <span>
+                      Also install global memory rule (
+                      <code className="text-zinc-400">GEMINI.md</code> /{" "}
+                      <code className="text-zinc-400">CLAUDE.md</code> /{" "}
+                      <code className="text-zinc-400">markvault-memory.mdc</code>)
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={agentIncludeRule}
+                      onChange={(e) => setAgentIncludeRule(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-orange-500"
+                    />
+                  </label>
+
+                  <div className="space-y-2">
+                    {agentTargets.map((agent) => {
+                      const busy = agentBusyId === agent.id;
+                      return (
+                        <div
+                          key={agent.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#2a2a32] bg-[#141419] px-3 py-2.5"
+                        >
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-zinc-100">
+                              <span>{agent.name}</span>
+                              {agent.configured && (
+                                <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300 ring-1 ring-emerald-500/30">
+                                  MCP Configured
+                                </span>
+                              )}
+                              {agent.ruleConfigured && (
+                                <span className="rounded bg-orange-500/15 px-1.5 py-0.5 text-[10px] font-medium text-orange-200 ring-1 ring-orange-500/30">
+                                  Memory Rule
+                                </span>
+                              )}
+                              {!agent.configured && agent.detected && (
+                                <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-zinc-400">
+                                  Detected
+                                </span>
+                              )}
+                            </div>
+                            <div
+                              className="truncate font-mono text-[10px] text-zinc-500"
+                              title={agent.mcpConfigPath}
+                            >
+                              {agent.mcpConfigPath}
+                            </div>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busy || mcpBusy}
+                              onClick={() => void handleConfigureAgent(agent.id)}
+                              className="cursor-pointer rounded-md bg-orange-600/90 px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-orange-500 disabled:opacity-50"
+                            >
+                              {busy
+                                ? "Saving..."
+                                : agent.configured
+                                  ? "Update"
+                                  : "Configure"}
+                            </button>
+                            {(agent.configured || agent.ruleConfigured) && (
+                              <button
+                                type="button"
+                                disabled={busy || mcpBusy}
+                                onClick={() => void handleRemoveAgent(agent.id)}
+                                title={`Remove MarkVault config from ${agent.name}`}
+                                className="cursor-pointer rounded-md border border-[#34343d] bg-[#1e1e24] p-1 text-zinc-400 transition hover:border-red-500/40 hover:text-red-300 disabled:opacity-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* AI Client Setup Snippets */}
               {mcpStatus && (
                 <div className="space-y-3 rounded-lg border border-[#2c2c34] bg-[#18181d] p-4">
@@ -1398,12 +1548,13 @@ export function SettingsModal({
                       <Terminal className="h-3.5 w-3.5 text-orange-400" />
                       <span>Connect Your AI Client</span>
                     </div>
-                    <div className="flex gap-1 rounded-lg border border-[#2c2c34] bg-[#121216] p-0.5 text-[11px]">
+                    <div className="flex flex-wrap gap-1 rounded-lg border border-[#2c2c34] bg-[#121216] p-0.5 text-[11px]">
                       {(
                         [
                           { id: "http", label: "HTTP JSON" },
                           { id: "claude-code", label: "Claude Code" },
-                          { id: "stdio", label: "Stdio (Desktop)" },
+                          { id: "stdio", label: "Stdio" },
+                          { id: "memory-rule", label: "Memory Rule" },
                         ] as const
                       ).map((opt) => (
                         <button
@@ -1428,13 +1579,17 @@ export function SettingsModal({
                         ? buildHttpClientConfig(mcpStatus)
                         : mcpClientTab === "claude-code"
                           ? buildClaudeCodeCommand(mcpStatus)
-                          : buildStdioClientConfig(mcpStatus, vaultPath);
+                          : mcpClientTab === "stdio"
+                            ? buildStdioClientConfig(mcpStatus, vaultPath)
+                            : buildMemoryRulePrompt(mcpStatus);
                     const helperText =
                       mcpClientTab === "http"
                         ? "Paste into Cursor, VS Code, Windsurf, or Antigravity MCP config (requires MarkVault running with MCP enabled)."
                         : mcpClientTab === "claude-code"
                           ? "Run in your terminal to register MarkVault with Claude Code."
-                          : "Paste into Claude Desktop (claude_desktop_config.json). Works even when MarkVault's window is closed.";
+                          : mcpClientTab === "stdio"
+                            ? "Paste into Antigravity (~/.gemini/config/mcp_config.json) or Claude Desktop. Works even when MarkVault's window is closed."
+                            : "Paste once into ~/.gemini/config/GEMINI.md (Antigravity), ~/.claude/CLAUDE.md (Claude Code), or AGENTS.md so agents automatically use MarkVault as memory in every chat.";
 
                     return (
                       <>

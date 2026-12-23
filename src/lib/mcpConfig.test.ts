@@ -3,6 +3,7 @@ import type { McpStatus } from "../types";
 import {
   buildClaudeCodeCommand,
   buildHttpClientConfig,
+  buildMemoryRulePrompt,
   buildStdioClientConfig,
   parseWriteFoldersInput,
 } from "./mcpConfig";
@@ -92,5 +93,20 @@ describe("mcpConfig snippet builders", () => {
     expect(
       parseWriteFoldersInput(" AI-Memory/, /Projects/Notes\\, ai-memory,  "),
     ).toEqual(["AI-Memory", "Projects/Notes"]);
+  });
+
+  it("builds memory rule prompts tailored for read-only and write modes", () => {
+    const ro = buildMemoryRulePrompt(baseStatus);
+    expect(ro).toContain("read-only");
+    expect(ro).toContain("search_notes");
+
+    const rw = buildMemoryRulePrompt({
+      ...baseStatus,
+      allowWrite: true,
+      allowedWriteFolders: ["ProjectMemory", "Projects"],
+    });
+    expect(rw).toContain("ProjectMemory/");
+    expect(rw).toContain("append_to_note");
+    expect(rw).toContain("update_note");
   });
 });

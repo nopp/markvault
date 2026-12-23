@@ -10,6 +10,8 @@ import type {
   GitStatus,
   GitSyncResult,
   LockStatus,
+  McpAgentActionResult,
+  McpAgentTargetStatus,
   McpStatus,
   RestoreResult,
   SearchMatch,
@@ -742,4 +744,99 @@ export async function syncMcpContext(
     return { ...demoMcpStatus };
   }
   return invoke<McpStatus>("sync_mcp_context", { vaultPath, locked });
+}
+
+let demoAgentTargets: McpAgentTargetStatus[] = [
+  {
+    id: "antigravity",
+    name: "Antigravity",
+    mcpConfigPath: "~/.gemini/config/mcp_config.json",
+    rulePath: "~/.gemini/config/GEMINI.md",
+    detected: true,
+    configured: false,
+    ruleConfigured: false,
+  },
+  {
+    id: "claude-code",
+    name: "Claude Code",
+    mcpConfigPath: "~/.claude.json",
+    rulePath: "~/.claude/CLAUDE.md",
+    detected: true,
+    configured: false,
+    ruleConfigured: false,
+  },
+  {
+    id: "cursor",
+    name: "Cursor",
+    mcpConfigPath: "~/.cursor/mcp.json",
+    rulePath: "~/.cursor/rules/markvault-memory.mdc",
+    detected: false,
+    configured: false,
+    ruleConfigured: false,
+  },
+  {
+    id: "claude-desktop",
+    name: "Claude Desktop",
+    mcpConfigPath: "~/Library/Application Support/Claude/claude_desktop_config.json",
+    rulePath: null,
+    detected: false,
+    configured: false,
+    ruleConfigured: false,
+  },
+];
+
+export async function listMcpAgentTargets(): Promise<McpAgentTargetStatus[]> {
+  if (!isTauriRuntime()) {
+    return demoAgentTargets.map((t) => ({ ...t }));
+  }
+  return invoke<McpAgentTargetStatus[]>("list_mcp_agent_targets");
+}
+
+export async function configureMcpAgent(
+  target: string,
+  includeRule = true,
+): Promise<McpAgentActionResult> {
+  if (!isTauriRuntime()) {
+    demoAgentTargets = demoAgentTargets.map((t) =>
+      t.id === target
+        ? {
+            ...t,
+            detected: true,
+            configured: true,
+            ruleConfigured: includeRule && Boolean(t.rulePath),
+          }
+        : t,
+    );
+    const found = demoAgentTargets.find((t) => t.id === target);
+    return {
+      target,
+      message: `${found?.name ?? target} configured with MarkVault MCP + global memory rule.`,
+      updatedFiles: found
+        ? [found.mcpConfigPath, ...(includeRule && found.rulePath ? [found.rulePath] : [])]
+        : [],
+      targets: demoAgentTargets.map((t) => ({ ...t })),
+    };
+  }
+  return invoke<McpAgentActionResult>("configure_mcp_agent", {
+    target,
+    includeRule,
+  });
+}
+
+export async function removeMcpAgentConfig(
+  target: string,
+): Promise<McpAgentActionResult> {
+  if (!isTauriRuntime()) {
+    demoAgentTargets = demoAgentTargets.map((t) =>
+      t.id === target ? { ...t, configured: false, ruleConfigured: false } : t,
+    );
+    const found = demoAgentTargets.find((t) => t.id === target);
+    return {
+      target,
+      message: `Removed MarkVault MCP configuration from ${found?.name ?? target}.`,
+      updatedFiles: [],
+      targets: demoAgentTargets.map((t) => ({ ...t })),
+    };
+  }
+  return invoke<McpAgentActionResult>("remove_mcp_agent_config", { target });
 }

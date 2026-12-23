@@ -44,7 +44,7 @@
 - **Backup & Restore:** Export your vault to a standard `.zip` archive or an **AES-256-GCM encrypted `.mvbackup`** file (password-derived via Argon2id), and restore safely into a new folder or current vault.
 - **Optional App Lock:** Protect app access on startup and after inactivity with an Argon2id-hashed password (`Ctrl/Cmd+L` to lock immediately).
 - **Hidden Encrypted Notes (`Ctrl/Cmd+Shift+H`):** Store sensitive notes in an AES-256-GCM + Argon2id encrypted vault (`.vault-secrets/vault.mvsec`) that stays hidden from the file tree & search, decrypts only in memory, and syncs safely as ciphertext via Git.
-- **Built-in MCP Server (AI Integration & Project Memory):** Expose your vault to AI assistants (Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Antigravity) via the **Model Context Protocol** — both as a localhost Streamable HTTP server (`http://127.0.0.1:27124/mcp` with optional Bearer token auth, configurable under **Settings → MCP (AI)**) and as a headless stdio server (`markvault --mcp --vault /path/to/vault`). Read-only by default (`list_notes`, `read_note`, `read_notes`, `search_notes`, `list_tags`, `find_backlinks`, `get_vault_info`, and `markvault://note/{path}` resources), with optional opt-in **write access (no delete)** (`create_note`, `append_to_note`, `update_note`, `create_folder`) and folder-level write restrictions (e.g. `AI-Memory, Projects`). Hidden/encrypted notes are always excluded and MCP pauses automatically when App Lock is active.
+- **Built-in MCP Server (AI Integration & Project Memory):** Expose your vault to AI assistants (Antigravity, Claude Code, Cursor, Claude Desktop, VS Code, Windsurf) via the **Model Context Protocol** — both as a localhost Streamable HTTP server (`http://127.0.0.1:27124/mcp` with optional Bearer token auth, configurable under **Settings → MCP (AI)**) and as a headless stdio server (`markvault --mcp --vault /path/to/vault`). Includes **1-Click Agent Setup** (in Settings or via `markvault --setup-mcp antigravity|claude-code|cursor|claude-desktop|all`) that safely merges the MCP config and global memory rule (`GEMINI.md` / `CLAUDE.md` / `.cursor/rules/markvault-memory.mdc`) with automatic backups. Read-only by default (`list_notes`, `read_note`, `read_notes`, `search_notes`, `list_tags`, `find_backlinks`, `get_vault_info`, and `markvault://note/{path}` resources), with optional opt-in **write access (no delete)** (`create_note`, `append_to_note`, `update_note`, `create_folder`) and folder-level write restrictions (e.g. `AI-Memory, Projects`). Hidden/encrypted notes are always excluded and MCP pauses automatically when App Lock is active.
 
 ## Shortcuts
 
@@ -65,6 +65,52 @@
 | `Ctrl/Cmd + N` | New note |
 | `Ctrl/Cmd + W` | Close current tab |
 | `Ctrl/Cmd + B` / `I` / `K` | Bold / Italic / Insert `[[wikilink]]` |
+
+## Built-in MCP Server & Persistent AI Memory
+
+MarkVault includes a native **Model Context Protocol (MCP)** server written in Rust so AI coding agents and assistants can read — and optionally write — Markdown memory notes directly inside your local vault, with full Git version history and zero third-party cloud lock-in.
+
+### 1-Click Agent Setup (Automatic Memory in Every Chat)
+
+You don't need to remember to paste prompts in every conversation. Configure your agents once via **Settings → MCP (AI) → 1-Click Agent Setup**, or directly from your terminal:
+
+```bash
+# Configure all detected agents automatically (with write access scoped to AI-Memory/)
+markvault --setup-mcp all --allow-write --write-folders AI-Memory
+
+# Or target a specific agent:
+markvault --setup-mcp antigravity --allow-write --write-folders AI-Memory
+markvault --setup-mcp claude-code --allow-write --write-folders AI-Memory
+markvault --setup-mcp cursor --allow-write --write-folders AI-Memory
+markvault --setup-mcp claude-desktop
+```
+
+What 1-Click Agent Setup configures safely (creating a `.markvault.bak` backup before modifying existing files, preserving all other MCP servers/rules, and supporting 1-click removal):
+
+| Agent | MCP Config File | Automatic Global Memory Rule |
+| --- | --- | --- |
+| **Antigravity** | `~/.gemini/config/mcp_config.json` | `~/.gemini/config/GEMINI.md` (managed marker block) |
+| **Claude Code** | `~/.claude.json` | `~/.claude/CLAUDE.md` (managed marker block) |
+| **Cursor** | `~/.cursor/mcp.json` | `~/.cursor/rules/markvault-memory.mdc` (`alwaysApply: true`) |
+| **Claude Desktop** | OS `claude_desktop_config.json` | Proactive MCP `initialize.instructions` |
+
+You can also copy the **Memory Rule**, **HTTP JSON**, **Claude Code CLI**, or **Stdio** snippets directly from **Settings → MCP (AI)**.
+
+### Transports, Tools & Security Guardrails
+
+- **Two local transports:**
+  - **Streamable HTTP (`http://127.0.0.1:27124/mcp`):** runs inside MarkVault (localhost-only, optional Bearer token auth with rotation, `Host`/`Origin` DNS-rebinding protection, and live UI updates via `mcp-vault-changed` events).
+  - **Headless Stdio (`markvault --mcp`):** works even when the MarkVault GUI window is closed (`--vault`, `--allow-write`, `--write-folders`).
+- **7 Read-Only Tools (enabled by default) + Resources & Prompts:**
+  - `list_notes`, `read_note`, `read_notes`, `search_notes`, `list_tags`, `find_backlinks`, `get_vault_info`
+  - Resources: `markvault://note/{path}` (with UTF-8 support) · Prompts: `summarize_note`, `vault_briefing`
+- **4 Opt-In Write Tools (disabled by default, NO delete):**
+  - `create_note`, `append_to_note`, `update_note` (full replace or targeted `find`/`replace`), `create_folder`
+  - Optional folder allowlist (e.g. `AI-Memory, Projects`) restricts AI writes to dedicated folders.
+- **Strict privacy boundaries:**
+  - Deletion (`delete`/`remove`) is **never** exposed via MCP.
+  - Hidden encrypted notes (`.vault-secrets/vault.mvsec`), dotfiles (`.git`, `.env`), non-Markdown files, and symlinks escaping the vault root are always blocked.
+  - Embedded HTTP MCP access pauses automatically while **App Lock** is active.
 
 ## Download Installers
 
