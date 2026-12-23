@@ -6,12 +6,12 @@
     <title>MarkVault — Local-First Markdown Notes with Native Git Sync</title>
     <meta
       name="description"
-      content="MarkVault is a fast, lightweight desktop Markdown notes app for macOS, Linux, and Windows with Live Preview, Split View, visual Git diff history, wikilinks, tags, templates, native Git sync, and AES-256 encrypted hidden notes."
+      content="MarkVault is a fast, lightweight desktop Markdown notes app for macOS, Linux, and Windows with Live Preview, Split View, visual Git diff history, built-in read-only MCP server for AI assistants, wikilinks, tags, templates, native Git sync, and AES-256 encrypted hidden notes."
     />
     <meta property="og:title" content="MarkVault — Local-First Markdown Notes with Native Git Sync" />
     <meta
       property="og:description"
-      content="Plain Markdown notes on disk, native Git sync you actually control, and AES-256-GCM encrypted hidden notes. Built with Tauri v2, Rust, and CodeMirror 6."
+      content="Plain Markdown notes on disk, native Git sync you actually control, built-in read-only MCP server for AI assistants, and AES-256-GCM encrypted hidden notes. Built with Tauri v2, Rust, and CodeMirror 6."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://nopp.github.io/markvault/" />
@@ -39,6 +39,7 @@
 
         <nav class="nav-links" aria-label="Main navigation">
           <a href="#features">Features</a>
+          <a href="#mcp">MCP (AI)</a>
           <a href="#screenshots">Screenshots</a>
           <a href="#security">Security</a>
           <a href="#download">Download</a>
@@ -81,7 +82,7 @@
           </h1>
 
           <p class="hero-subtitle">
-            Keep every note as plain <code>.md</code> files on your machine, sync seamlessly across macOS, Linux, and Windows using your private Git repository, and lock sensitive notes with AES-256-GCM encryption.
+            Keep every note as plain <code>.md</code> files on your machine, sync seamlessly across macOS, Linux, and Windows using your private Git repository, connect AI assistants locally via the built-in read-only <strong>MCP server</strong>, and lock sensitive notes with AES-256-GCM encryption.
           </p>
 
           <div class="hero-actions">
@@ -279,8 +280,62 @@
         </div>
       </section>
 
+      <!-- Built-in MCP Server Section -->
+      <section class="section section-alt" id="mcp">
+        <div class="container security-layout">
+          <div class="security-copy">
+            <span class="eyebrow">Built-in MCP Server · New in v0.3.1</span>
+            <h2>Let your AI assistants read your notes — locally and safely.</h2>
+            <p>
+              MarkVault includes a native, strictly read-only <strong>Model Context Protocol (MCP)</strong> server written in Rust. Connect Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, or Antigravity directly to your local vault with one-click config snippets under <strong>Settings → MCP (AI)</strong>.
+            </p>
+            <ul class="check-list">
+              <li>
+                <span class="check-dot"></span>
+                <span><strong>Local Streamable HTTP &amp; Headless Stdio:</strong> serve on <code>127.0.0.1:27124/mcp</code> with optional Bearer token auth &amp; DNS-rebinding protection, or run <code>MarkVault --mcp</code> even when the GUI window is closed.</span>
+              </li>
+              <li>
+                <span class="check-dot"></span>
+                <span><strong>7 Read-Only Tools &amp; Resources:</strong> <code>list_notes</code>, <code>read_note</code>, <code>read_notes</code>, <code>search_notes</code>, <code>list_tags</code>, <code>find_backlinks</code>, <code>get_vault_info</code>, and <code>markvault://note/{path}</code> URIs.</span>
+              </li>
+              <li>
+                <span class="check-dot"></span>
+                <span><strong>Privacy Guardrails Built In:</strong> strictly read-only, pauses automatically when App Lock is active, and <strong>never exposes</strong> hidden encrypted notes (<code>.vault-secrets/vault.mvsec</code>), dotfiles, or external symlinks.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="vault-diagram" aria-label="MarkVault MCP configuration example">
+            <div class="diagram-header">
+              <span class="diagram-dot"></span>
+              <span>Settings → MCP (AI) · Ready-to-copy client config</span>
+            </div>
+            <pre class="diagram-tree"><code><span class="t-note">// HTTP (Cursor, VS Code, Windsurf, Antigravity)</span>
+{
+  <span class="t-dir">"mcpServers"</span>: {
+    <span class="t-secret">"markvault"</span>: {
+      <span class="t-file">"type"</span>: <span class="t-badge">"http"</span>,
+      <span class="t-file">"url"</span>: <span class="t-badge">"http://127.0.0.1:27124/mcp"</span>,
+      <span class="t-file">"headers"</span>: {
+        <span class="t-file">"Authorization"</span>: <span class="t-badge">"Bearer mv_••••••"</span>
+      }
+    }
+  }
+}
+
+<span class="t-note">// Or headless Stdio (Claude Desktop)</span>
+<span class="t-dir">MarkVault</span> <span class="t-secret">--mcp</span> <span class="t-file">--vault /path/to/vault</span></code></pre>
+            <div class="diagram-footer">
+              <span>Read-only · Localhost only</span>
+              <span class="sync-arrow">MCP 2025-03-26</span>
+              <span>Hidden notes excluded</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Security Architecture Section -->
-      <section class="section section-alt" id="security">
+      <section class="section" id="security">
         <div class="container security-layout">
           <div class="security-copy">
             <span class="eyebrow">Privacy by Design</span>
@@ -330,7 +385,7 @@
       </section>
 
       <!-- Shortcuts -->
-      <section class="section">
+      <section class="section section-alt">
         <div class="container">
           <div class="section-header">
             <span class="eyebrow">Keyboard First</span>
@@ -353,7 +408,7 @@
       </section>
 
       <!-- Download Section -->
-      <section class="section section-alt" id="download">
+      <section class="section" id="download">
         <div class="container">
           <div class="section-header">
             <span class="eyebrow">Download</span>
