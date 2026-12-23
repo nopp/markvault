@@ -44,6 +44,7 @@
 - **Backup & Restore:** Export your vault to a standard `.zip` archive or an **AES-256-GCM encrypted `.mvbackup`** file (password-derived via Argon2id), and restore safely into a new folder or current vault.
 - **Optional App Lock:** Protect app access on startup and after inactivity with an Argon2id-hashed password (`Ctrl/Cmd+L` to lock immediately).
 - **Hidden Encrypted Notes (`Ctrl/Cmd+Shift+H`):** Store sensitive notes in an AES-256-GCM + Argon2id encrypted vault (`.vault-secrets/vault.mvsec`) that stays hidden from the file tree & search, decrypts only in memory, and syncs safely as ciphertext via Git.
+- **Built-in Read-Only MCP Server (AI Integration):** Expose your vault to AI assistants (Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Antigravity) via the **Model Context Protocol** — both as a localhost Streamable HTTP server (`http://127.0.0.1:27124/mcp` with optional Bearer token auth, configurable under **Settings → MCP (AI)**) and as a headless stdio server (`markvault --mcp --vault /path/to/vault`). Provides read-only tools (`list_notes`, `read_note`, `read_notes`, `search_notes`, `list_tags`, `find_backlinks`, `get_vault_info`) and `markvault://note/{path}` resources while always excluding hidden/encrypted notes and pausing automatically when App Lock is active.
 
 ## Shortcuts
 

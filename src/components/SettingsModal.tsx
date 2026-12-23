@@ -1,14 +1,24 @@
 import { useEffect, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
   Archive,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Download,
+  Eye,
+  EyeOff,
   FolderOpen,
+  Globe,
+  KeyRound,
   Lock,
+  Plug,
+  RefreshCw,
   Shield,
   ShieldCheck,
+  Terminal,
   Upload,
   X,
 } from "lucide-react";
@@ -17,20 +27,29 @@ import type {
   BackupResult,
   GitStatus,
   LockStatus,
+  McpStatus,
   SyncIntervalMinutes,
   VaultSettings,
 } from "../types";
 import {
   backupVault,
   disableAppPassword,
+  getMcpStatus,
   inspectBackup,
   pickBackupOpenPath,
   pickBackupSavePath,
   pickVaultFolder,
+  regenerateMcpToken,
   restoreVault,
   setAppPassword,
   setAutoLockMinutes,
+  updateMcpConfig,
 } from "../lib/api";
+import {
+  buildClaudeCodeCommand,
+  buildHttpClientConfig,
+  buildStdioClientConfig,
+} from "../lib/mcpConfig";
 
 export const SYNC_INTERVAL_OPTIONS: Array<{
   minutes: SyncIntervalMinutes;
@@ -55,7 +74,17 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export type SettingsTab = "sync" | "backup" | "security";
+export type SettingsTab = "sync" | "backup" | "security" | "mcp";
+
+const MCP_TOOLS_SUMMARY: Array<{ name: string; desc: string }> = [
+  { name: "list_notes", desc: "List notes filtered by folder or query" },
+  { name: "read_note", desc: "Read the Markdown content of a single note" },
+  { name: "read_notes", desc: "Batch-read up to 10 notes in one call" },
+  { name: "search_notes", desc: "Full-text search with line numbers & excerpts" },
+  { name: "list_tags", desc: "List #tags across the vault with note refs" },
+  { name: "find_backlinks", desc: "Find [[wikilink]] references to a note" },
+  { name: "get_vault_info", desc: "Overview of notes, folders, tags & recent edits" },
+];
 
 interface SettingsModalProps {
   open: boolean;
@@ -64,9 +93,11 @@ interface SettingsModalProps {
   git: GitStatus | null;
   settings: VaultSettings;
   lockStatus: LockStatus;
+  mcpStatus: McpStatus | null;
   onClose: () => void;
   onUpdateSettings: (next: VaultSettings) => void;
   onUpdateLockStatus: (next: LockStatus) => void;
+  onUpdateMcpStatus: (next: McpStatus) => void;
   onLockNow: () => void;
   onBeforeBackup: () => Promise<void>;
   onRestoredVault: (destVaultPath: string, switchToVault: boolean) => Promise<void>;
@@ -80,9 +111,11 @@ export function SettingsModal({
   git,
   settings,
   lockStatus,
+  mcpStatus,
   onClose,
   onUpdateSettings,
   onUpdateLockStatus,
+  onUpdateMcpStatus,
   onLockNow,
   onBeforeBackup,
   onRestoredVault,
@@ -116,6 +149,15 @@ export function SettingsModal({
   const [secError, setSecError] = useState<string | null>(null);
   const [secNotice, setSecNotice] = useState<string | null>(null);
 
+  // MCP state
+  const [mcpPortInput, setMcpPortInput] = useState("27124");
+  const [mcpBusy, setMcpBusy] = useState(false);
+  const [mcpError, setMcpError] = useState<string | null>(null);
+  const [mcpNotice, setMcpNotice] = useState<string | null>(null);
+  const [showMcpToken, setShowMcpToken] = useState(false);
+  const [mcpClientTab, setMcpClientTab] = useState<"http" | "claude-code" | "stdio">("http");
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
   useEffect(() => {
     if (open) {
       setTab(initialTab);
@@ -124,10 +166,96 @@ export function SettingsModal({
       setRestoreSuccess(null);
       setSecError(null);
       setSecNotice(null);
+      setMcpError(null);
+      setMcpNotice(null);
     }
   }, [open, initialTab]);
 
+  useEffect(() => {
+    if (mcpStatus) {
+      setMcpPortInput(String(mcpStatus.port));
+    }
+  }, [mcpStatus?.port]);
+
+  useEffect(() => {
+    if (!open || tab !== "mcp") return;
+    let cancelled = false;
+    const refresh = () => {
+      getMcpStatus()
+        .then((next) => {
+          if (!cancelled) onUpdateMcpStatus(next);
+        })
+        .catch(() => {});
+    };
+    refresh();
+    const id = window.setInterval(refresh, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [open, tab, onUpdateMcpStatus]);
+
   if (!open) return null;
+
+  const copyToClipboard = async (key: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      window.setTimeout(() => {
+        setCopiedKey((curr) => (curr === key ? null : curr));
+      }, 1800);
+    } catch {
+      setMcpError("Failed to copy to clipboard.");
+    }
+  };
+
+  const applyMcpSettings = async (
+    enabled: boolean,
+    port: number,
+    requireAuth: boolean,
+    noticeText?: string,
+  ) => {
+    setMcpError(null);
+    setMcpNotice(null);
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+      setMcpError("Port must be a whole number between 1024 and 65535.");
+      return;
+    }
+    setMcpBusy(true);
+    try {
+      const next = await updateMcpConfig(enabled, port, requireAuth);
+      onUpdateMcpStatus(next);
+      if (noticeText) setMcpNotice(noticeText);
+    } catch (err) {
+      setMcpError(String(err));
+    } finally {
+      setMcpBusy(false);
+    }
+  };
+
+  const handleRegenerateMcpToken = async () => {
+    setMcpError(null);
+    setMcpNotice(null);
+    setMcpBusy(true);
+    try {
+      const next = await regenerateMcpToken();
+      onUpdateMcpStatus(next);
+      setMcpNotice("Bearer token regenerated. Update your AI client configuration.");
+    } catch (err) {
+      setMcpError(String(err));
+    } finally {
+      setMcpBusy(false);
+    }
+  };
+
+  const handleRefreshMcpStatus = async () => {
+    try {
+      const next = await getMcpStatus();
+      onUpdateMcpStatus(next);
+    } catch (err) {
+      setMcpError(String(err));
+    }
+  };
 
   const handleExportBackup = async () => {
     if (!vaultPath) return;
@@ -362,6 +490,21 @@ export function SettingsModal({
           >
             <Shield className="h-3.5 w-3.5" />
             Security
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("mcp")}
+            className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition ${
+              tab === "mcp"
+                ? "bg-orange-600/20 text-orange-200 ring-1 ring-orange-500/30"
+                : "text-zinc-400 hover:bg-white/5 hover:text-zinc-200"
+            }`}
+          >
+            <Plug className="h-3.5 w-3.5" />
+            MCP (AI)
+            {mcpStatus?.running && (
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            )}
           </button>
         </div>
 
@@ -851,6 +994,370 @@ export function SettingsModal({
                   </div>
                 </form>
               )}
+            </div>
+          )}
+
+          {tab === "mcp" && (
+            <div className="space-y-4">
+              {/* Status & Enable Toggle */}
+              <div className="space-y-3 rounded-lg border border-[#2c2c34] bg-[#18181d] p-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
+                      <Plug className="h-4 w-4 text-orange-400" />
+                      <span>Local MCP Server (Read-Only)</span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                          mcpStatus?.running
+                            ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30"
+                            : "bg-zinc-800 text-zinc-400"
+                        }`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            mcpStatus?.running ? "bg-emerald-400" : "bg-zinc-500"
+                          }`}
+                        />
+                        {mcpStatus?.running ? "Running" : "Stopped"}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-zinc-400">
+                      Lets AI assistants (Claude, Cursor, Windsurf, VS Code, Antigravity)
+                      list, search, and read your Markdown notes over localhost{" "}
+                      <code className="text-zinc-300">127.0.0.1</code> or stdio{" "}
+                      <code className="text-zinc-300">--mcp</code>.
+                    </p>
+                  </div>
+
+                  <label className="flex shrink-0 cursor-pointer items-center gap-2 pt-0.5 text-xs text-zinc-200">
+                    <input
+                      type="checkbox"
+                      disabled={mcpBusy || !mcpStatus}
+                      checked={Boolean(mcpStatus?.enabled)}
+                      onChange={(e) => {
+                        if (!mcpStatus) return;
+                        const port = Number(mcpPortInput) || mcpStatus.port;
+                        void applyMcpSettings(
+                          e.target.checked,
+                          port,
+                          mcpStatus.requireAuth,
+                          e.target.checked
+                            ? `MCP server started at http://127.0.0.1:${port}/mcp`
+                            : "MCP server stopped.",
+                        );
+                      }}
+                      className="h-4 w-4 accent-orange-500"
+                    />
+                    <span className="font-medium">Enable</span>
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 border-t border-[#2a2a32] pt-2.5 text-[11px] text-zinc-400">
+                  <span className="rounded bg-white/[0.04] px-2 py-0.5 text-zinc-300">
+                    Read-only access
+                  </span>
+                  <span className="rounded bg-white/[0.04] px-2 py-0.5 text-zinc-300">
+                    Hidden encrypted notes excluded
+                  </span>
+                  {lockStatus.enabled && (
+                    <span className="rounded bg-amber-500/10 px-2 py-0.5 text-amber-300">
+                      Pauses while App Lock is active
+                    </span>
+                  )}
+                </div>
+
+                {!vaultPath && (
+                  <div className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      Open a vault so AI clients have notes to read.
+                    </span>
+                  </div>
+                )}
+
+                {mcpStatus?.running && (
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-[#2a2a32] bg-[#131317] px-3 py-2 text-xs">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Globe className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                      <code className="truncate font-mono text-[11px] text-zinc-200">
+                        {mcpStatus.endpoint}
+                      </code>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void copyToClipboard("endpoint", mcpStatus.endpoint)}
+                      className="flex shrink-0 cursor-pointer items-center gap-1 rounded bg-white/5 px-2 py-1 text-[11px] text-zinc-300 hover:bg-white/10"
+                    >
+                      {copiedKey === "endpoint" ? (
+                        <>
+                          <Check className="h-3 w-3 text-emerald-400" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          Copy URL
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+
+                {mcpStatus && (
+                  <div className="flex items-center justify-between text-[11px] text-zinc-500">
+                    <div className="flex items-center gap-1.5">
+                      <Activity className="h-3 w-3 text-zinc-400" />
+                      <span>
+                        {mcpStatus.requestCount} request
+                        {mcpStatus.requestCount === 1 ? "" : "s"} served
+                        {mcpStatus.lastMethod ? ` · last: ${mcpStatus.lastMethod}` : ""}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleRefreshMcpStatus()}
+                      className="flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-zinc-400 hover:bg-white/5 hover:text-zinc-200"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      Refresh
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {(mcpError || mcpStatus?.lastError) && (
+                <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+                  {mcpError ?? mcpStatus?.lastError}
+                </div>
+              )}
+
+              {mcpNotice && (
+                <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>{mcpNotice}</span>
+                </div>
+              )}
+
+              {/* Server & Auth Configuration */}
+              {mcpStatus && (
+                <div className="space-y-3 rounded-lg border border-[#2c2c34] bg-[#18181d] p-4">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
+                    <KeyRound className="h-3.5 w-3.5 text-orange-400" />
+                    <span>Connection &amp; Authentication</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="text-xs text-zinc-400" htmlFor="mcp-port-input">
+                      Localhost Port
+                    </label>
+                    <input
+                      id="mcp-port-input"
+                      type="number"
+                      min={1024}
+                      max={65535}
+                      value={mcpPortInput}
+                      onChange={(e) => setMcpPortInput(e.target.value)}
+                      className="w-28 rounded-lg border border-[#32323a] bg-[#121216] px-2.5 py-1 font-mono text-xs text-zinc-100 outline-none focus:border-orange-500"
+                    />
+                    <button
+                      type="button"
+                      disabled={mcpBusy || Number(mcpPortInput) === mcpStatus.port}
+                      onClick={() =>
+                        void applyMcpSettings(
+                          mcpStatus.enabled,
+                          Number(mcpPortInput),
+                          mcpStatus.requireAuth,
+                          `MCP port updated to ${mcpPortInput}.`,
+                        )
+                      }
+                      className="cursor-pointer rounded-lg bg-white/10 px-3 py-1 text-xs font-medium text-zinc-200 hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Apply Port
+                    </button>
+                  </div>
+
+                  <label className="flex cursor-pointer items-center justify-between gap-4 border-t border-[#2a2a32] pt-3">
+                    <div>
+                      <div className="text-xs font-medium text-zinc-200">
+                        Require Bearer token authentication
+                      </div>
+                      <div className="text-[11px] text-zinc-500">
+                        Recommended. Protects your local HTTP endpoint with an Authorization header.
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      disabled={mcpBusy}
+                      checked={mcpStatus.requireAuth}
+                      onChange={(e) =>
+                        void applyMcpSettings(
+                          mcpStatus.enabled,
+                          mcpStatus.port,
+                          e.target.checked,
+                          e.target.checked
+                            ? "Bearer token authentication enabled."
+                            : "Bearer token authentication disabled.",
+                        )
+                      }
+                      className="h-4 w-4 accent-orange-500"
+                    />
+                  </label>
+
+                  {mcpStatus.requireAuth && (
+                    <div className="flex items-center gap-2">
+                      <div className="flex min-w-0 flex-1 items-center rounded-lg border border-[#32323a] bg-[#121216] px-2.5 py-1.5">
+                        <code className="truncate font-mono text-[11px] text-zinc-200">
+                          {showMcpToken
+                            ? mcpStatus.authToken
+                            : `${mcpStatus.authToken.slice(0, 8)}••••••••••••••••••••`}
+                        </code>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowMcpToken((v) => !v)}
+                        title={showMcpToken ? "Hide token" : "Reveal token"}
+                        className="cursor-pointer rounded-lg border border-[#32323a] bg-[#222229] p-1.5 text-zinc-300 hover:bg-[#2c2c35]"
+                      >
+                        {showMcpToken ? (
+                          <EyeOff className="h-3.5 w-3.5" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void copyToClipboard("token", mcpStatus.authToken)}
+                        title="Copy Bearer token"
+                        className="flex cursor-pointer items-center gap-1 rounded-lg border border-[#32323a] bg-[#222229] px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-[#2c2c35]"
+                      >
+                        {copiedKey === "token" ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        <span>{copiedKey === "token" ? "Copied" : "Copy"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={mcpBusy}
+                        onClick={() => void handleRegenerateMcpToken()}
+                        title="Regenerate Bearer token"
+                        className="flex cursor-pointer items-center gap-1 rounded-lg border border-[#32323a] bg-[#222229] px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-[#2c2c35] disabled:opacity-50"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        <span>Rotate</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* AI Client Setup Snippets */}
+              {mcpStatus && (
+                <div className="space-y-3 rounded-lg border border-[#2c2c34] bg-[#18181d] p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
+                      <Terminal className="h-3.5 w-3.5 text-orange-400" />
+                      <span>Connect Your AI Client</span>
+                    </div>
+                    <div className="flex gap-1 rounded-lg border border-[#2c2c34] bg-[#121216] p-0.5 text-[11px]">
+                      {(
+                        [
+                          { id: "http", label: "HTTP JSON" },
+                          { id: "claude-code", label: "Claude Code" },
+                          { id: "stdio", label: "Stdio (Desktop)" },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setMcpClientTab(opt.id)}
+                          className={`cursor-pointer rounded-md px-2 py-1 font-medium transition ${
+                            mcpClientTab === opt.id
+                              ? "bg-orange-600/25 text-orange-200"
+                              : "text-zinc-400 hover:text-zinc-200"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {(() => {
+                    const snippet =
+                      mcpClientTab === "http"
+                        ? buildHttpClientConfig(mcpStatus)
+                        : mcpClientTab === "claude-code"
+                          ? buildClaudeCodeCommand(mcpStatus)
+                          : buildStdioClientConfig(mcpStatus, vaultPath);
+                    const helperText =
+                      mcpClientTab === "http"
+                        ? "Paste into Cursor, VS Code, Windsurf, or Antigravity MCP config (requires MarkVault running with MCP enabled)."
+                        : mcpClientTab === "claude-code"
+                          ? "Run in your terminal to register MarkVault with Claude Code."
+                          : "Paste into Claude Desktop (claude_desktop_config.json). Works even when MarkVault's window is closed.";
+
+                    return (
+                      <>
+                        <p className="text-[11px] text-zinc-400">{helperText}</p>
+                        <div className="relative">
+                          <pre className="max-h-48 overflow-auto rounded-lg border border-[#2c2c34] bg-[#111115] p-3 font-mono text-[11px] leading-relaxed text-zinc-200">
+                            {snippet}
+                          </pre>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void copyToClipboard(`snippet-${mcpClientTab}`, snippet)
+                            }
+                            className="absolute top-2 right-2 flex cursor-pointer items-center gap-1 rounded-md border border-[#34343d] bg-[#1e1e24]/95 px-2 py-1 text-[11px] text-zinc-200 hover:bg-[#2a2a33]"
+                          >
+                            {copiedKey === `snippet-${mcpClientTab}` ? (
+                              <>
+                                <Check className="h-3 w-3 text-emerald-400" />
+                                Copied
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3 w-3" />
+                                Copy
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </>
+                    );
+                  })()}
+                </div>
+              )}
+
+              {/* Exposed Tools & Resources Reference */}
+              <div className="space-y-2 rounded-lg border border-[#2c2c34] bg-[#151519] p-4">
+                <div className="text-xs font-semibold text-zinc-200">
+                  Available Read-Only Tools &amp; Resources
+                </div>
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  {MCP_TOOLS_SUMMARY.map((t) => (
+                    <div
+                      key={t.name}
+                      className="rounded-md border border-[#26262e] bg-[#1a1a20] px-2.5 py-1.5"
+                    >
+                      <div className="font-mono text-[11px] text-orange-300">
+                        {t.name}
+                      </div>
+                      <div className="text-[10.5px] text-zinc-400">{t.desc}</div>
+                    </div>
+                  ))}
+                  <div className="rounded-md border border-[#26262e] bg-[#1a1a20] px-2.5 py-1.5">
+                    <div className="font-mono text-[11px] text-emerald-300">
+                      markvault://note/&#123;path&#125;
+                    </div>
+                    <div className="text-[10.5px] text-zinc-400">
+                      Direct MCP resource URI for any vault note
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
         </div>

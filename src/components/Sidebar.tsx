@@ -15,6 +15,7 @@ import {
   Settings,
 } from "lucide-react";
 import type { FileNode } from "../types";
+import type { SettingsTab } from "./SettingsModal";
 import { stripMarkdownExt } from "../lib/wikilinks";
 import { FileTree } from "./FileTree";
 import { SearchPanel } from "./SearchPanel";
@@ -40,7 +41,7 @@ interface SidebarProps {
   onCreateFolder: (relPath: string) => Promise<void>;
   onRename: (oldPath: string, newPath: string) => Promise<void>;
   onDelete: (path: string, isDir: boolean) => Promise<void>;
-  onOpenSettings: (tab?: "sync" | "backup" | "security") => void;
+  onOpenSettings: (tab?: SettingsTab) => void;
   onOpenSecretNotes: () => void;
 }
 

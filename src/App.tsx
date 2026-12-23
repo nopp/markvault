@@ -6,6 +6,7 @@ import type {
   GitStatus,
   GitSyncResult,
   LockStatus,
+  McpStatus,
   OpenTab,
   SyncIntervalMinutes,
   VaultSettings,
@@ -16,6 +17,7 @@ import {
   deleteEntry,
   getDemoSnapshot,
   getLockStatus,
+  getMcpStatus,
   gitStatus,
   gitSync,
   isTauriRuntime,
@@ -23,6 +25,7 @@ import {
   pickVaultFolder,
   readNote,
   renameEntry,
+  syncMcpContext,
   writeNote,
 } from "./lib/api";
 import {
@@ -143,9 +146,11 @@ export function App() {
 
   const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
   const [gitModalOpen, setGitModalOpen] = useState(() => previewMode === "git");
-  const [settingsOpen, setSettingsOpen] = useState(() => previewMode === "backup");
+  const [settingsOpen, setSettingsOpen] = useState(
+    () => previewMode === "backup" || previewMode === "mcp",
+  );
   const [settingsTab, setSettingsTab] = useState<SettingsTab>(() =>
-    previewMode === "backup" ? "backup" : "sync",
+    previewMode === "backup" ? "backup" : previewMode === "mcp" ? "mcp" : "sync",
   );
   const [secretNotesOpen, setSecretNotesOpen] = useState(
     () => previewMode === "secrets",
@@ -165,6 +170,7 @@ export function App() {
     autoLockMinutes: 15,
   });
   const [isLocked, setIsLocked] = useState(false);
+  const [mcpStatus, setMcpStatus] = useState<McpStatus | null>(null);
 
   const [git, setGit] = useState<GitStatus | null>(() => demoSnap?.git ?? null);
   const [syncing, setSyncing] = useState(false);
@@ -205,6 +211,33 @@ export function App() {
       cancelled = true;
     };
   }, []);
+
+  // Load initial MCP server status
+  useEffect(() => {
+    let cancelled = false;
+    getMcpStatus()
+      .then((status) => {
+        if (!cancelled) setMcpStatus(status);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Keep MCP server aware of the active vault path and lock state
+  useEffect(() => {
+    if (!lockReady || previewMode) return;
+    let cancelled = false;
+    syncMcpContext(vaultPath, isLocked)
+      .then((status) => {
+        if (!cancelled) setMcpStatus(status);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [lockReady, previewMode, vaultPath, isLocked]);
 
   // Inactivity auto-lock timer
   useEffect(() => {
@@ -954,9 +987,11 @@ export function App() {
           git={null}
           settings={settings}
           lockStatus={lockStatus}
+          mcpStatus={mcpStatus}
           onClose={() => setSettingsOpen(false)}
           onUpdateSettings={updateSettings}
           onUpdateLockStatus={setLockStatus}
+          onUpdateMcpStatus={setMcpStatus}
           onLockNow={() => setIsLocked(true)}
           onBeforeBackup={saveAllDirtyTabs}
           onRestoredVault={handleRestoredVault}
@@ -1178,6 +1213,7 @@ export function App() {
         lastSyncText={lastSyncText}
         settings={settings}
         lockStatus={lockStatus}
+        mcpStatus={mcpStatus}
         activeContent={activeTab?.content ?? null}
         mode={mode}
         onSyncNow={() => void handleSyncNow()}
@@ -1224,9 +1260,11 @@ export function App() {
         git={git}
         settings={settings}
         lockStatus={lockStatus}
+        mcpStatus={mcpStatus}
         onClose={() => setSettingsOpen(false)}
         onUpdateSettings={updateSettings}
         onUpdateLockStatus={setLockStatus}
+        onUpdateMcpStatus={setMcpStatus}
         onLockNow={() => setIsLocked(true)}
         onBeforeBackup={saveAllDirtyTabs}
         onRestoredVault={handleRestoredVault}

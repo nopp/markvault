@@ -1,5 +1,6 @@
 mod backup;
 mod git;
+pub mod mcp;
 mod search;
 mod secrets;
 mod security;
@@ -11,7 +12,9 @@ use tauri::Manager;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(mcp::McpServerState::new())
         .setup(|app| {
+            mcp::init_mcp_on_startup(app.handle());
             if let Some(window) = app.get_webview_window("main") {
                 let version = app.package_info().version.to_string();
                 let _ = window.set_title(&format!("MarkVault v{}", version));
@@ -53,6 +56,10 @@ pub fn run() {
             secrets::unlock_secret_notes,
             secrets::save_secret_notes,
             secrets::change_secret_vault_password,
+            mcp::get_mcp_status,
+            mcp::update_mcp_config,
+            mcp::regenerate_mcp_token,
+            mcp::sync_mcp_context,
         ])
         .run(tauri::generate_context!())
         .expect("error while running MarkVault");

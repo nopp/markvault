@@ -131,3 +131,19 @@ export interface TagSummary {
   count: number;
   files: TagFileRef[];
 }
+
+export interface McpStatus {
+  enabled: boolean;
+  running: boolean;
+  port: number;
+  endpoint: string;
+  requireAuth: boolean;
+  authToken: string;
+  activeVaultPath: string | null;
+  locked: boolean;
+  executablePath: string;
+  requestCount: number;
+  lastRequestAt: string | null;
+  lastMethod: string | null;
+  lastError: string | null;
+}

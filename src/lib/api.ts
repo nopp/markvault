@@ -10,6 +10,7 @@ import type {
   GitStatus,
   GitSyncResult,
   LockStatus,
+  McpStatus,
   RestoreResult,
   SearchMatch,
   SecretNote,
@@ -654,4 +655,78 @@ export async function changeSecretVaultPassword(
     currentPassword,
     newPassword,
   });
+}
+
+// --- MCP Server (AI Read-Only Integration) ---
+
+let demoMcpStatus: McpStatus = {
+  enabled: true,
+  running: true,
+  port: 27124,
+  endpoint: "http://127.0.0.1:27124/mcp",
+  requireAuth: true,
+  authToken: "mv_demo_token_4f8a92c1e6b03d71a928f4c3",
+  activeVaultPath: "/PersonalVault",
+  locked: false,
+  executablePath: "/Applications/MarkVault.app/Contents/MacOS/MarkVault",
+  requestCount: 12,
+  lastRequestAt: "2026-12-15T14:42:00Z",
+  lastMethod: "tools/call:read_note",
+  lastError: null,
+};
+
+export async function getMcpStatus(): Promise<McpStatus> {
+  if (!isTauriRuntime()) {
+    return { ...demoMcpStatus };
+  }
+  return invoke<McpStatus>("get_mcp_status");
+}
+
+export async function updateMcpConfig(
+  enabled: boolean,
+  port: number,
+  requireAuth: boolean,
+): Promise<McpStatus> {
+  if (!isTauriRuntime()) {
+    demoMcpStatus = {
+      ...demoMcpStatus,
+      enabled,
+      running: enabled,
+      port,
+      endpoint: `http://127.0.0.1:${port}/mcp`,
+      requireAuth,
+      lastError: null,
+    };
+    return { ...demoMcpStatus };
+  }
+  return invoke<McpStatus>("update_mcp_config", { enabled, port, requireAuth });
+}
+
+export async function regenerateMcpToken(): Promise<McpStatus> {
+  if (!isTauriRuntime()) {
+    const randHex = Array.from({ length: 24 }, () =>
+      Math.floor(Math.random() * 16).toString(16),
+    ).join("");
+    demoMcpStatus = {
+      ...demoMcpStatus,
+      authToken: `mv_${randHex}`,
+    };
+    return { ...demoMcpStatus };
+  }
+  return invoke<McpStatus>("regenerate_mcp_token");
+}
+
+export async function syncMcpContext(
+  vaultPath: string | null,
+  locked: boolean,
+): Promise<McpStatus> {
+  if (!isTauriRuntime()) {
+    demoMcpStatus = {
+      ...demoMcpStatus,
+      activeVaultPath: vaultPath,
+      locked,
+    };
+    return { ...demoMcpStatus };
+  }
+  return invoke<McpStatus>("sync_mcp_context", { vaultPath, locked });
 }

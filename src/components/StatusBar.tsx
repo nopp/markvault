@@ -4,10 +4,18 @@ import {
   EyeOff,
   GitBranch,
   Lock,
+  Plug,
   RefreshCw,
   Settings,
 } from "lucide-react";
-import type { EditorMode, GitStatus, LockStatus, VaultSettings } from "../types";
+import type {
+  EditorMode,
+  GitStatus,
+  LockStatus,
+  McpStatus,
+  VaultSettings,
+} from "../types";
+import type { SettingsTab } from "./SettingsModal";
 
 interface StatusBarProps {
   git: GitStatus | null;
@@ -15,11 +23,12 @@ interface StatusBarProps {
   lastSyncText: string | null;
   settings: VaultSettings;
   lockStatus: LockStatus;
+  mcpStatus: McpStatus | null;
   activeContent: string | null;
   mode: EditorMode;
   onSyncNow: () => void;
   onOpenGitModal: () => void;
-  onOpenSettings: (tab?: "sync" | "backup" | "security") => void;
+  onOpenSettings: (tab?: SettingsTab) => void;
   onOpenSecretNotes: () => void;
   onLockNow: () => void;
 }
@@ -30,6 +39,7 @@ export function StatusBar({
   lastSyncText,
   settings,
   lockStatus,
+  mcpStatus,
   activeContent,
   mode,
   onSyncNow,
@@ -146,6 +156,26 @@ export function StatusBar({
             </span>
           </>
         )}
+        <button
+          type="button"
+          onClick={() => onOpenSettings("mcp")}
+          title={
+            mcpStatus?.running
+              ? `MCP Server active on ${mcpStatus.endpoint} (click to configure)`
+              : "Configure MCP Server for AI assistants"
+          }
+          className={`flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 transition hover:bg-white/10 ${
+            mcpStatus?.running
+              ? "text-emerald-300"
+              : "text-zinc-400 hover:text-zinc-100"
+          }`}
+        >
+          <Plug className="h-3 w-3" />
+          <span className="text-[10.5px]">MCP</span>
+          {mcpStatus?.running && (
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+          )}
+        </button>
         <button
           type="button"
           onClick={onOpenSecretNotes}

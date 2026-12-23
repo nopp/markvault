@@ -41,6 +41,10 @@ fn configure_linux_appimage_env() {
 }
 
 fn main() {
+    if let Some(exit_code) = markvault_lib::mcp::try_run_stdio_from_args() {
+        std::process::exit(exit_code);
+    }
+
     #[cfg(target_os = "linux")]
     {
         configure_linux_appimage_env();
