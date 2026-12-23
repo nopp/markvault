@@ -68,6 +68,22 @@
 
 ## Download Installers
 
+### Quick Install (One-Line)
+
+**macOS & Linux:**
+```bash
+curl -fsSL https://github.com/nopp/markvault/releases/latest/download/install.sh | sh
+```
+- On macOS, installs `/Applications/MarkVault.app`, clears unsigned Gatekeeper quarantine attributes, and links the `markvault` CLI so `markvault --mcp` works directly.
+- On Linux, installs the native `.rpm` (Fedora/RHEL) or `.deb` (Ubuntu/Debian) automatically, or pass `--appimage` (`... | sh -s -- --appimage`) for a no-`sudo` install to `~/.local/bin/markvault`.
+
+**Windows (PowerShell):**
+```powershell
+irm https://github.com/nopp/markvault/releases/latest/download/install.ps1 | iex
+```
+
+### Manual Downloads
+
 Pre-built installers for **macOS (Universal `.dmg`)**, **Linux (`.rpm`, `.deb`, `.AppImage`)**, and **Windows (`.exe` NSIS & `.msi`)** are published on the [Releases](https://github.com/nopp/markvault/releases) page via [`.github/workflows/release.yml`](.github/workflows/release.yml).
 
 > **macOS note (unsigned build):** On first launch of an unsigned `.dmg`, macOS Gatekeeper may warn about an unidentified developer. Run `xattr -cr /Applications/MarkVault.app` once (or right-click → Open).

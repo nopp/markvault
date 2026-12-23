@@ -171,6 +171,8 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-22.04
     steps:
+      - uses: actions/checkout@v4
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
@@ -181,6 +183,7 @@ jobs:
         run: |
           mkdir -p flat-assets
           find release-assets -type f \( -name "*.dmg" -o -name "*.rpm" -o -name "*.deb" -o -name "*.AppImage" -o -name "*.exe" -o -name "*.msi" \) -exec cp -v {} flat-assets/ \;
+          cp -v install.sh install.ps1 flat-assets/
           ls -lh flat-assets/
 
       - name: Create GitHub Release
