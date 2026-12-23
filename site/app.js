@@ -1,27 +1,32 @@
 (() => {
   const REPO = "nopp/markvault";
   const RELEASE_API = `https://api.github.com/repos/${REPO}/releases/latest`;
+  const i18n = window.MarkVaultI18n;
 
   const SHOTS = {
     editor: {
       src: "assets/screenshots/editor.png",
       alt: "MarkVault Live Preview editor with wikilinks, interactive checkboxes, and Backlinks panel",
-      label: "Live Preview, Wikilinks & Backlinks",
+      labelKey: "shot.label.editor",
+      fallbackLabel: "Live Preview, Wikilinks & Backlinks",
     },
     git: {
       src: "assets/screenshots/git-sync.png",
       alt: "MarkVault Native Git Sync modal with 5m/15m/30m/1h schedule presets and pending changes",
-      label: "Native Git Sync & Scheduled Auto-Sync",
+      labelKey: "shot.label.git",
+      fallbackLabel: "Native Git Sync & Scheduled Auto-Sync",
     },
     secrets: {
       src: "assets/screenshots/hidden-notes.png",
       alt: "MarkVault Hidden Encrypted Notes protected with AES-256-GCM and Argon2id",
-      label: "Hidden Encrypted Notes (AES-256-GCM)",
+      labelKey: "shot.label.secrets",
+      fallbackLabel: "Hidden Encrypted Notes (AES-256-GCM)",
     },
     backup: {
       src: "assets/screenshots/backup-restore.png",
       alt: "MarkVault Backup and Restore modal supporting AES-256 encrypted .mvbackup and ZIP archives",
-      label: "Encrypted Backup & Restore (.mvbackup / .zip)",
+      labelKey: "shot.label.backup",
+      fallbackLabel: "Encrypted Backup & Restore (.mvbackup / .zip)",
     },
   };
 
@@ -31,6 +36,24 @@
   const showcaseImg = document.getElementById("showcase-img");
   const showcaseCaption = document.getElementById("showcase-caption");
   const tabs = Array.from(document.querySelectorAll(".showcase-tab"));
+
+  function shotLabel(key) {
+    const item = SHOTS[key];
+    return i18n ? i18n.t(item.labelKey, item.fallbackLabel) : item.fallbackLabel;
+  }
+
+  function updateShowcaseCaption() {
+    if (showcaseCaption) {
+      showcaseCaption.textContent = `MarkVault ${currentVersion} — ${shotLabel(currentShotKey)}`;
+    }
+  }
+
+  function syncReleaseVersionDom() {
+    document.querySelectorAll("[data-release-version]").forEach((el) => {
+      el.textContent = currentVersion;
+    });
+    updateShowcaseCaption();
+  }
 
   function selectShot(key) {
     const item = SHOTS[key];
@@ -43,9 +66,7 @@
       showcaseImg.style.opacity = "1";
     }, 90);
 
-    if (showcaseCaption) {
-      showcaseCaption.textContent = `MarkVault ${currentVersion} — ${item.label}`;
-    }
+    updateShowcaseCaption();
 
     tabs.forEach((btn) => {
       const active = btn.dataset.shot === key;
@@ -94,10 +115,9 @@
       if (!text) return;
       try {
         await navigator.clipboard.writeText(text);
-        const orig = btn.textContent;
-        btn.textContent = "Copied!";
+        btn.textContent = i18n ? i18n.t("btn.copied", "Copied!") : "Copied!";
         window.setTimeout(() => {
-          btn.textContent = orig;
+          btn.textContent = i18n ? i18n.t("btn.copy", "Copy") : "Copy";
         }, 1600);
       } catch {
         // clipboard unavailable
@@ -117,15 +137,43 @@
   const linuxCard = document.getElementById("card-linux");
   const winCard = document.getElementById("card-windows");
 
+  function updateHeroCtaLabel() {
+    if (!heroCtaLabel) return;
+    if (isMac) {
+      heroCtaLabel.textContent = i18n
+        ? i18n.t("cta.mac", "Download for macOS (.dmg)")
+        : "Download for macOS (.dmg)";
+    } else if (isWin) {
+      heroCtaLabel.textContent = i18n
+        ? i18n.t("cta.win", "Download for Windows (.exe)")
+        : "Download for Windows (.exe)";
+    } else if (isLinux) {
+      heroCtaLabel.textContent = i18n
+        ? i18n.t("cta.linux", "Download for Linux")
+        : "Download for Linux";
+    } else {
+      heroCtaLabel.textContent = i18n
+        ? i18n.t("cta.default", "Download MarkVault")
+        : "Download MarkVault";
+    }
+  }
+
   if (isMac) {
     macCard?.classList.add("highlighted");
-    if (heroCtaLabel) heroCtaLabel.textContent = "Download for macOS (.dmg)";
   } else if (isWin) {
     winCard?.classList.add("highlighted");
-    if (heroCtaLabel) heroCtaLabel.textContent = "Download for Windows (.exe)";
   } else if (isLinux) {
     linuxCard?.classList.add("highlighted");
-    if (heroCtaLabel) heroCtaLabel.textContent = "Download for Linux";
+  }
+
+  updateHeroCtaLabel();
+  syncReleaseVersionDom();
+
+  if (i18n) {
+    i18n.onChange(() => {
+      syncReleaseVersionDom();
+      updateHeroCtaLabel();
+    });
   }
 
   function formatMB(bytes) {
@@ -139,12 +187,7 @@
     .then((release) => {
       if (!release || !release.tag_name) return;
       currentVersion = release.tag_name;
-      document.querySelectorAll("[data-release-version]").forEach((el) => {
-        el.textContent = currentVersion;
-      });
-      if (showcaseCaption) {
-        showcaseCaption.textContent = `MarkVault ${currentVersion} — ${SHOTS[currentShotKey].label}`;
-      }
+      syncReleaseVersionDom();
 
       const assets = Array.isArray(release.assets) ? release.assets : [];
       const findAsset = (ext) =>
