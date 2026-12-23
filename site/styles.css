@@ -684,15 +684,16 @@ a {
 
 /* Quick Install */
 .quick-install-box {
-  max-width: 860px;
-  margin: 0 auto 28px;
-  padding: 20px 22px;
+  max-width: 780px;
+  margin: 22px auto 18px;
+  padding: 18px 20px;
+  text-align: left;
   border-radius: var(--radius-md);
   background: var(--surface);
   border: 1px solid rgba(249, 115, 22, 0.28);
   box-shadow: 0 18px 40px -24px rgba(249, 115, 22, 0.28);
   display: grid;
-  gap: 14px;
+  gap: 12px;
 }
 
 .quick-install-item {
