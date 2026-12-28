@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   EyeOff,
   GitBranch,
+  KeyRound,
   Lock,
   Plug,
   RefreshCw,
@@ -13,11 +14,14 @@ import type {
   GitStatus,
   LockStatus,
   McpStatus,
+  VaultEntryInfo,
   VaultSettings,
 } from "../types";
 import type { SettingsTab } from "./SettingsModal";
+import { sshKeyShortName } from "../lib/vaultHelpers";
 
 interface StatusBarProps {
+  activeVault: VaultEntryInfo | null;
   git: GitStatus | null;
   syncing: boolean;
   lastSyncText: string | null;
@@ -34,6 +38,7 @@ interface StatusBarProps {
 }
 
 export function StatusBar({
+  activeVault,
   git,
   syncing,
   lastSyncText,
@@ -56,6 +61,9 @@ export function StatusBar({
   const hasConflict =
     Boolean(git?.isRebasing) || (git?.conflictedFiles.length ?? 0) > 0;
   const dirtyCount = git?.changedFiles.length ?? 0;
+  const activeKeyName = sshKeyShortName(
+    activeVault?.sshKeyPath ?? git?.sshKeyPath,
+  );
 
   return (
     <footer className="flex h-7 shrink-0 items-center justify-between border-t border-[#2a2a30] bg-[#161618] px-3 text-[11px] text-zinc-400 select-none">
@@ -103,6 +111,24 @@ export function StatusBar({
             <span className="font-semibold text-amber-300">Conflict!</span>
           )}
         </button>
+
+        {activeKeyName && (
+          <button
+            type="button"
+            onClick={() => onOpenSettings("vaults")}
+            title={`SSH key for this vault: ${activeVault?.sshKeyPath ?? git?.sshKeyPath}`}
+            className="hidden cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] text-zinc-400 transition hover:bg-white/10 hover:text-orange-200 lg:inline-flex"
+          >
+            <KeyRound
+              className={`h-2.5 w-2.5 ${
+                activeVault?.sshKeyExists === false
+                  ? "text-amber-400"
+                  : "text-orange-400/80"
+              }`}
+            />
+            <span className="max-w-[140px] truncate">{activeKeyName}</span>
+          </button>
+        )}
 
         {git?.isRepo && (
           <button

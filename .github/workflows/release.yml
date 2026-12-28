@@ -34,7 +34,9 @@ jobs:
 
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: "./src-tauri -> target"
+          workspaces: |
+            ./src-tauri -> target
+            ./crates/markvault-server -> target
 
       - name: Install npm dependencies
         run: npm ci
@@ -44,8 +46,11 @@ jobs:
           npm test
           npm run build
 
-      - name: Run Rust backend tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Run Rust core, desktop, and server tests
+        run: |
+          cargo test --manifest-path src-tauri/Cargo.toml -p markvault-core
+          cargo test --manifest-path src-tauri/Cargo.toml
+          cargo test --manifest-path crates/markvault-server/Cargo.toml
 
   build-macos:
     name: Build macOS (.dmg Universal)
@@ -130,6 +135,68 @@ jobs:
             src-tauri/target/release/bundle/appimage/*.AppImage
           if-no-files-found: error
 
+  build-server:
+    name: Build Headless Server (${{ matrix.arch }})
+    needs: test
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            target: x86_64-unknown-linux-gnu
+            linker: ""
+          - arch: arm64
+            target: aarch64-unknown-linux-gnu
+            linker: aarch64-linux-gnu-gcc
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install cross-compilation toolchain (arm64)
+        if: matrix.arch == 'arm64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./crates/markvault-server -> target"
+          key: server-${{ matrix.arch }}
+
+      - name: Build embedded Web UI (dist/)
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build markvault-server (${{ matrix.target }})
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: ${{ matrix.linker }}
+        run: |
+          cargo build --release --manifest-path crates/markvault-server/Cargo.toml --target ${{ matrix.target }}
+          VERSION=$(node -p "require('./package.json').version")
+          OUT_DIR="server-dist"
+          mkdir -p "$OUT_DIR"
+          cp "crates/markvault-server/target/${{ matrix.target }}/release/markvault-server" "$OUT_DIR/markvault-server"
+          chmod +x "$OUT_DIR/markvault-server"
+          tar -czf "markvault-server-v${VERSION}-linux-${{ matrix.arch }}.tar.gz" -C "$OUT_DIR" markvault-server
+          ls -lh "markvault-server-v${VERSION}-linux-${{ matrix.arch }}.tar.gz"
+
+      - name: Upload headless server tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: markvault-server-linux-${{ matrix.arch }}
+          path: markvault-server-*.tar.gz
+          if-no-files-found: error
+
   build-windows:
     name: Build Windows (.exe NSIS & .msi)
     needs: test
@@ -167,7 +234,7 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    needs: [build-macos, build-linux, build-windows]
+    needs: [build-macos, build-linux, build-server, build-windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-22.04
     steps:
@@ -182,7 +249,7 @@ jobs:
       - name: Collect release assets
         run: |
           mkdir -p flat-assets
-          find release-assets -type f \( -name "*.dmg" -o -name "*.rpm" -o -name "*.deb" -o -name "*.AppImage" -o -name "*.exe" -o -name "*.msi" \) -exec cp -v {} flat-assets/ \;
+          find release-assets -type f \( -name "*.dmg" -o -name "*.rpm" -o -name "*.deb" -o -name "*.AppImage" -o -name "*.exe" -o -name "*.msi" -o -name "markvault-server-*.tar.gz" \) -exec cp -v {} flat-assets/ \;
           cp -v install.sh install.ps1 flat-assets/
           ls -lh flat-assets/
 

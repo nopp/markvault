@@ -1,22 +1,37 @@
-import { FolderOpen, GitBranch, Settings, Upload } from "lucide-react";
-import { isTauriRuntime } from "../lib/api";
+import {
+  AlertTriangle,
+  FolderOpen,
+  GitBranch,
+  KeyRound,
+  Settings,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import type { VaultEntryInfo } from "../types";
+import { isTauriRuntime, isWebServerRuntime } from "../lib/api";
+import { sshKeyShortName } from "../lib/vaultHelpers";
 
 interface WelcomeScreenProps {
   onOpenVault: () => void;
+  onCloneVault: () => void;
   onOpenRestore: () => void;
-  onOpenSecurity: () => void;
-  recentVaults: string[];
-  onSelectRecent: (path: string) => void;
+  onOpenSettings: () => void;
+  vaults: VaultEntryInfo[];
+  onSelectVault: (vaultId: string) => void;
+  onRemoveVault: (vaultId: string) => void;
 }
 
 export function WelcomeScreen({
   onOpenVault,
+  onCloneVault,
   onOpenRestore,
-  onOpenSecurity,
-  recentVaults,
-  onSelectRecent,
+  onOpenSettings,
+  vaults,
+  onSelectVault,
+  onRemoveVault,
 }: WelcomeScreenProps) {
   const isTauri = isTauriRuntime();
+  const isServer = isWebServerRuntime();
 
   return (
     <div className="flex h-full w-full items-center justify-center bg-[#18181b] p-6">
@@ -41,11 +56,12 @@ export function WelcomeScreen({
         </div>
 
         <p className="mb-6 text-sm leading-relaxed text-zinc-400">
-          Open any local folder as your vault. Your notes stay as plain{" "}
+          Open one or more local folders as vaults. Your notes stay as plain{" "}
           <code className="rounded bg-zinc-800 px-1.5 py-0.5 text-xs text-orange-300">
             .md
           </code>{" "}
-          files synced directly to your private Git repository.
+          files synced directly to your private Git repositories — each with its
+          own SSH key if needed.
         </p>
 
         <div className="space-y-2">
@@ -55,22 +71,34 @@ export function WelcomeScreen({
             className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-orange-500"
           >
             <FolderOpen className="h-4 w-4" />
-            {isTauri ? "Open Vault Folder" : "Open Demo Vault"}
+            {isTauri
+              ? "Open Vault Folder"
+              : isServer
+                ? "Add Server Vault Path"
+                : "Open Demo Vault"}
           </button>
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             <button
               type="button"
-              onClick={onOpenRestore}
-              className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#34343d] bg-white/[0.03] px-3 py-2 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.07]"
+              onClick={onCloneVault}
+              className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#34343d] bg-white/[0.03] px-2.5 py-2 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.07]"
             >
-              <Upload className="h-3.5 w-3.5 text-orange-400" />
-              Restore Backup
+              <GitBranch className="h-3.5 w-3.5 text-orange-400" />
+              Clone Git
             </button>
             <button
               type="button"
-              onClick={onOpenSecurity}
-              className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#34343d] bg-white/[0.03] px-3 py-2 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.07]"
+              onClick={onOpenRestore}
+              className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#34343d] bg-white/[0.03] px-2.5 py-2 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.07]"
+            >
+              <Upload className="h-3.5 w-3.5 text-orange-400" />
+              Restore
+            </button>
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#34343d] bg-white/[0.03] px-2.5 py-2 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.07]"
             >
               <Settings className="h-3.5 w-3.5 text-zinc-400" />
               Settings
@@ -78,28 +106,53 @@ export function WelcomeScreen({
           </div>
         </div>
 
-        {recentVaults.length > 0 && (
+        {vaults.length > 0 && (
           <div className="mt-6 border-t border-[#2e2e36] pt-4">
             <div className="mb-2 text-xs font-medium uppercase tracking-wider text-zinc-500">
-              Recent Vaults
+              Your Vaults
             </div>
-            <div className="space-y-1">
-              {recentVaults.map((vault) => {
-                const label = vault.split(/[/\\]/).filter(Boolean).pop() || vault;
+            <div className="max-h-56 space-y-1 overflow-y-auto">
+              {vaults.map((vault) => {
+                const keyName = sshKeyShortName(vault.sshKeyPath);
                 return (
-                  <button
-                    key={vault}
-                    type="button"
-                    onClick={() => onSelectRecent(vault)}
-                    className="flex w-full cursor-pointer flex-col rounded-lg px-3 py-2 text-left transition hover:bg-white/5"
+                  <div
+                    key={vault.id}
+                    className="group flex items-center gap-2 rounded-lg px-2.5 py-2 transition hover:bg-white/5"
                   >
-                    <span className="text-sm font-medium text-zinc-200">
-                      {label}
-                    </span>
-                    <span className="truncate text-xs text-zinc-500">
-                      {vault}
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      disabled={!vault.exists}
+                      onClick={() => onSelectVault(vault.id)}
+                      className="flex min-w-0 flex-1 cursor-pointer flex-col text-left disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        {!vault.exists && (
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                        )}
+                        <span className="truncate text-sm font-medium text-zinc-200">
+                          {vault.name}
+                        </span>
+                        {keyName && (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                            <KeyRound className="h-2.5 w-2.5 text-orange-400" />
+                            {keyName}
+                          </span>
+                        )}
+                      </div>
+                      <span className="truncate text-xs text-zinc-500">
+                        {vault.path}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onRemoveVault(vault.id)}
+                      title="Remove from vault list (files on disk are untouched)"
+                      className="shrink-0 cursor-pointer rounded p-1 text-zinc-500 opacity-0 transition hover:bg-white/10 hover:text-red-300 group-hover:opacity-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 );
               })}
             </div>
@@ -107,8 +160,11 @@ export function WelcomeScreen({
         )}
 
         <div className="mt-6 flex items-center gap-2 rounded-lg bg-white/[0.03] px-3 py-2 text-xs text-zinc-500">
-          <GitBranch className="h-3.5 w-3.5 shrink-0 text-orange-400" />
-          <span>Uses your system SSH / Git credentials — zero third-party cloud.</span>
+          <KeyRound className="h-3.5 w-3.5 shrink-0 text-orange-400" />
+          <span>
+            Supports per-vault SSH keys &amp; local Git credentials — zero
+            third-party cloud.
+          </span>
         </div>
       </div>
     </div>

@@ -5,6 +5,7 @@ mod search;
 mod secrets;
 mod security;
 mod vault;
+mod vaults;
 
 use tauri::Manager;
 
@@ -32,6 +33,14 @@ pub fn run() {
             vault::create_folder,
             vault::rename_entry,
             vault::delete_entry,
+            vaults::list_vaults,
+            vaults::register_vault,
+            vaults::rename_vault,
+            vaults::set_vault_ssh_key,
+            vaults::set_vault_sync_settings,
+            vaults::set_active_vault,
+            vaults::remove_vault,
+            vaults::import_legacy_vaults,
             search::search_vault,
             search::find_backlinks,
             search::list_vault_tags,
@@ -44,6 +53,9 @@ pub fn run() {
             git::git_recent_commits,
             git::git_file_history,
             git::git_file_diff,
+            git::list_ssh_keys,
+            git::git_test_ssh,
+            git::git_clone_vault,
             security::get_lock_status,
             security::set_app_password,
             security::verify_app_password,

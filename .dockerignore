@@ -1,0 +1,12 @@
+.git
+.github
+node_modules
+dist
+site
+assets
+src-tauri
+target
+crates/markvault-core/target
+crates/markvault-server/target
+*.log
+.DS_Store

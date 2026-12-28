@@ -28,16 +28,17 @@
     "meta.title": "MarkVault — Notas em Markdown Local-First com Git Sync Nativo e MCP",
 
     "nav.features": "Recursos",
+    "nav.server": "Self-Hosted",
     "nav.mcp": "MCP (IA)",
     "nav.screenshots": "Capturas",
     "nav.security": "Segurança",
     "nav.download": "Baixar",
 
-    "hero.latest": 'Última Versão <strong data-release-version>v0.4.0</strong>',
+    "hero.latest": 'Última Versão <strong data-release-version>v0.4.5</strong>',
     "hero.title":
       'Notas em Markdown local-first,<br />sincronizadas com <span class="text-gradient">Git sob seu controle.</span>',
     "hero.subtitle":
-      'Mantenha todas as suas notas como arquivos <code>.md</code> locais, sincronize entre macOS, Linux e Windows usando seu repositório Git privado, conecte agentes de IA localmente via <strong>servidor MCP nativo</strong> (somente leitura por padrão, escrita opcional por pasta) e proteja segredos com criptografia AES-256-GCM.',
+      'Mantenha suas notas em arquivos <code>.md</code> puros com <strong>múltiplos vaults</strong> e chaves SSH dedicadas por vault, rode como app desktop nativo ou <strong>servidor web self-hosted</strong> (<code>markvault-server</code> / Docker), conecte IAs via <strong>MCP</strong> e proteja segredos com AES-256-GCM.',
     "hero.github": "Ver Código no GitHub",
     "hero.meta":
       "Gratuito para uso pessoal e não comercial · Feito com Tauri v2, Rust & CodeMirror 6 · Zero telemetria",
@@ -74,9 +75,9 @@
     "feat.live.body":
       'Movido a CodeMirror 6. Títulos, código, checkboxes, tags e wikilinks renderizam inline enquanto você digita. Alterne entre Live, Leitura e Código com <code>Ctrl/Cmd+E</code> ou abra duas notas lado a lado no <strong>Split View</strong> (<code>Ctrl/Cmd+\\</code>).',
 
-    "feat.git.title": "Git Sync Nativo & Agendamento",
+    "feat.git.title": "Múltiplos Vaults, Chaves SSH Dedicadas & Git Sync",
     "feat.git.body":
-      'Usa o <code>git</code> instalado no seu sistema e suas chaves SSH. Fluxo seguro <code>commit → pull --rebase → push</code>, detecção de conflitos com recuperação em 1 clique e sync automático a cada <strong>5m, 15m, 30m ou 1h</strong>.',
+      'Alterne entre vaults Pessoal, Trabalho e Clientes (<code>Ctrl/Cmd+Shift+V</code>) — cada um com sua própria chave SSH (<code>IdentitiesOnly=yes</code>), descoberta automática em <code>~/.ssh</code>, teste de conexão SSH, clone Git direto e auto-sync agendado (<strong>5m, 15m, 30m, 1h</strong>).',
 
     "feat.history.title": "Histórico Visual & Diff de Notas",
     "feat.history.body":
@@ -106,8 +107,25 @@
     "feat.search.body":
       'Pule para qualquer nota ou crie uma na hora com o Quick Switcher (<code>Ctrl/Cmd+O</code>) e faça busca full-text nativa em Rust por todo o vault com <code>Ctrl/Cmd+Shift+F</code>.',
 
-    "mcp.eyebrow":
-      'Servidor MCP Nativo · Novidade na <span data-release-version>v0.4.0</span>',
+    "srv.eyebrow":
+      'Servidor Web Self-Hosted &amp; Docker · Novidade na <span data-release-version>v0.4.5</span>',
+    "srv.title":
+      "Hospede o MarkVault onde quiser — binário headless de ~5 MB, sem dependências gráficas.",
+    "srv.subtitle":
+      'Rode o <code>markvault-server</code> em VPS, homelab, Raspberry Pi (<code>x86_64</code> / <code>arm64</code>) ou Docker sem GTK, WebKit ou X11. Acesse seu workspace completo de qualquer navegador (desktop ou celular) junto com um endpoint <code>/mcp</code> centralizado.',
+    "srv.point1":
+      '<strong>100% de Paridade no Navegador:</strong> Live Preview, Split View, Múltiplos Vaults com chaves SSH isoladas, Git Sync, Histórico Visual &amp; Diff, Notas Ocultas Criptografadas, download/upload de <code>.mvbackup</code>/<code>.zip</code> e atualizações ao vivo via <strong>SSE</strong> quando o MCP escreve.',
+    "srv.point2":
+      '<strong>Autenticação Remota Segura:</strong> exige login com <strong>Argon2id</strong> e cookies de sessão <code>HttpOnly; SameSite=Strict</code> sempre que exposto além de <code>127.0.0.1</code> — pronto para Tailscale, Caddy, Nginx ou Cloudflare Tunnel.',
+    "srv.point3":
+      '<strong>Instalação em 1 Comando &amp; Docker Multi-Arch:</strong> instale via <code>install.sh --server</code> no Linux <code>x86_64</code> / <code>arm64</code> ou use o <code>Dockerfile</code> multi-stage com Git e OpenSSH pré-instalados.',
+    "srv.diagram.header": "markvault-server · Linux x86_64 / arm64 & Docker",
+    "srv.diagram.c1": "# Instale o binário headless com Web UI embutida (~5 MB)",
+    "srv.diagram.c2": "# Rode com múltiplos vaults, login Argon2id e /mcp centralizado",
+    "srv.diagram.f1": "Zero GTK/WebKit/X11",
+    "srv.diagram.f2": "Argon2id + pronto para Docker",
+
+    "mcp.eyebrow": "Servidor MCP Nativo · Desktop &amp; Self-Hosted",
     "mcp.title":
       "Transforme seu vault na memória persistente das suas IAs — com Setup em 1 Clique.",
     "mcp.subtitle":
@@ -147,6 +165,7 @@
     "keys.eyebrow": "Foco no Teclado",
     "keys.title": "Feito para não entrar no seu caminho.",
     "keys.k1": "Quick Switcher (buscar ou criar nota)",
+    "keys.k11": "Trocar Vaults e perfis de chave SSH",
     "keys.k2": "Criar nota a partir de template",
     "keys.k3": "Busca full-text em todo o vault",
     "keys.k4": "Alternar Live Preview / Leitura / Código",
@@ -158,7 +177,7 @@
     "keys.k10": "Inserir ou envolver [[wikilink]]",
 
     "dl.eyebrow": "Download",
-    "dl.title": 'Baixe o MarkVault <span data-release-version>v0.4.0</span>',
+    "dl.title": 'Baixe o MarkVault <span data-release-version>v0.4.5</span>',
     "dl.subtitle":
       "Instale com um único comando no terminal ou baixe o instalador nativo compilado automaticamente via GitHub Actions. Sempre gratuito para uso pessoal e não comercial.",
     "dl.quick.unix": "Instalação Rápida — macOS & Linux",
@@ -170,8 +189,8 @@
     "dl.mac.sub": "Binário Universal (Apple Silicon & Intel)",
     "dl.mac.btn": "Baixar .dmg Universal",
     "dl.mac.note": "Primeira abertura (build sem assinatura Apple)",
-    "dl.linux.sub": "Fedora, Ubuntu, Debian & AppImage universal",
-    "dl.linux.note": "Instalação rápida no Fedora",
+    "dl.linux.sub": "Fedora, Ubuntu, Debian, AppImage & Servidor Headless",
+    "dl.linux.note": "Instalação rápida do servidor headless (x86_64 & arm64)",
     "dl.win.exe": "Instalador Windows (.exe)",
     "dl.win.msi": "Pacote MSI (.msi)",
     "dl.win.note": "Notas para Windows",

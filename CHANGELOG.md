@@ -2,6 +2,20 @@
 
 All notable changes to MarkVault are documented in this file.
 
+## [v0.4.5] - 2026-12-28
+
+### Added
+- **Multiple Vaults & Per-Vault SSH Keys (`#2`):**
+  - Persistent multi-vault registry (`vaults.json`) with quick switching from the Sidebar popover (`Ctrl/Cmd+Shift+V`), **Settings → Vaults**, or the Welcome Screen.
+  - Dedicated SSH private key per vault (`GIT_SSH_COMMAND` + local `.git/config` `core.sshCommand` with `IdentitiesOnly=yes`), `~/.ssh` key auto-discovery (displaying key type and `.pub` comment), built-in **Test SSH** diagnostics, and direct **Clone Git Vault** modal.
+  - Per-vault open tabs restoration, pinned notes, sync schedule settings, and dynamic window title.
+- **Self-Hosted Headless Web Server (`markvault-server` & Docker) (`#1`):**
+  - Extracted shared Rust core crate (`crates/markvault-core`) shared by the Tauri desktop app and the new standalone headless binary (`crates/markvault-server`, zero GTK/WebKit/X11 dependencies) with the built frontend (`dist/`) embedded directly inside the binary.
+  - Full Web UI parity over HTTP (`POST /api/<command>`) with real-time **Server-Sent Events** (`GET /api/events`) for live MCP vault updates, plus browser-native `.mvbackup`/`.zip` download and upload restore.
+  - Centralized `/mcp` Streamable HTTP endpoint (Bearer token auth + folder-scoped write rules) served alongside the web workspace.
+  - Enforced **Argon2id** login with `HttpOnly; SameSite=Strict` session cookies whenever bound beyond `127.0.0.1`.
+  - Added multi-stage/multi-arch `Dockerfile` (`amd64`/`arm64`), Linux `x86_64` & `arm64` server binaries in GitHub Releases, and `install.sh --server`.
+
 ## [v0.4.0] - 2026-12-23
 
 ### Added

@@ -1836,18 +1836,27 @@ dependencies = [
 
 [[package]]
 name = "markvault"
-version = "0.4.0"
+version = "0.4.5"
 dependencies = [
- "aes-gcm",
- "argon2",
- "chrono",
  "glib",
- "rand",
+ "markvault-core",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+]
+
+[[package]]
+name = "markvault-core"
+version = "0.4.5"
+dependencies = [
+ "aes-gcm",
+ "argon2",
+ "chrono",
+ "rand",
+ "serde",
+ "serde_json",
  "walkdir",
  "zip",
 ]

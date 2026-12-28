@@ -11,11 +11,13 @@ import {
   Eye,
   EyeOff,
   FolderOpen,
+  GitBranch,
   Globe,
   KeyRound,
   Lock,
   PenLine,
   Plug,
+  Plus,
   RefreshCw,
   Shield,
   ShieldCheck,
@@ -32,22 +34,30 @@ import type {
   LockStatus,
   McpAgentTargetStatus,
   McpStatus,
+  SshKeyCandidate,
   SyncIntervalMinutes,
+  VaultEntryInfo,
   VaultSettings,
 } from "../types";
 import {
   backupVault,
   configureMcpAgent,
   disableAppPassword,
+  downloadVaultBackup,
   getMcpStatus,
   inspectBackup,
+  inspectBackupUpload,
+  isWebServerRuntime,
   listMcpAgentTargets,
+  listSshKeys,
   pickBackupOpenPath,
   pickBackupSavePath,
+  pickBrowserBackupFile,
   pickVaultFolder,
   regenerateMcpToken,
   removeMcpAgentConfig,
   restoreVault,
+  restoreVaultUpload,
   setAppPassword,
   setAutoLockMinutes,
   updateMcpConfig,
@@ -59,6 +69,7 @@ import {
   buildStdioClientConfig,
   parseWriteFoldersInput,
 } from "../lib/mcpConfig";
+import { SshKeyPicker } from "./SshKeyPicker";
 
 export const SYNC_INTERVAL_OPTIONS: Array<{
   minutes: SyncIntervalMinutes;
@@ -83,7 +94,7 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export type SettingsTab = "sync" | "backup" | "security" | "mcp";
+export type SettingsTab = "vaults" | "sync" | "backup" | "security" | "mcp";
 
 const MCP_TOOLS_SUMMARY: Array<{ name: string; desc: string }> = [
   { name: "list_notes", desc: "List notes filtered by folder or query" },
@@ -106,11 +117,19 @@ interface SettingsModalProps {
   open: boolean;
   initialTab?: SettingsTab;
   vaultPath: string | null;
+  vaults: VaultEntryInfo[];
+  activeVault: VaultEntryInfo | null;
   git: GitStatus | null;
   settings: VaultSettings;
   lockStatus: LockStatus;
   mcpStatus: McpStatus | null;
   onClose: () => void;
+  onSelectVault: (vaultId: string) => void;
+  onAddVault: () => Promise<void>;
+  onCloneVault: () => void;
+  onRenameVault: (vaultId: string, name: string) => Promise<void>;
+  onSetVaultSshKey: (vaultId: string, sshKeyPath: string | null) => Promise<void>;
+  onRemoveVault: (vaultId: string) => Promise<void>;
   onUpdateSettings: (next: VaultSettings) => void;
   onUpdateLockStatus: (next: LockStatus) => void;
   onUpdateMcpStatus: (next: McpStatus) => void;
@@ -122,13 +141,21 @@ interface SettingsModalProps {
 
 export function SettingsModal({
   open,
-  initialTab = "sync",
+  initialTab = "vaults",
   vaultPath,
+  vaults,
+  activeVault,
   git,
   settings,
   lockStatus,
   mcpStatus,
   onClose,
+  onSelectVault,
+  onAddVault,
+  onCloneVault,
+  onRenameVault,
+  onSetVaultSshKey,
+  onRemoveVault,
   onUpdateSettings,
   onUpdateLockStatus,
   onUpdateMcpStatus,
@@ -138,6 +165,14 @@ export function SettingsModal({
   onOpenGitModal,
 }: SettingsModalProps) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
+
+  // Vaults & SSH keys state
+  const [sshKeys, setSshKeys] = useState<SshKeyCandidate[]>([]);
+  const [editingVaultId, setEditingVaultId] = useState<string | null>(null);
+  const [editingVaultName, setEditingVaultName] = useState("");
+  const [vaultActionError, setVaultActionError] = useState<string | null>(null);
+  const [vaultActionNotice, setVaultActionNotice] = useState<string | null>(null);
+  const [vaultBusyId, setVaultBusyId] = useState<string | null>(null);
 
   // Backup state
   const [encryptBackup, setEncryptBackup] = useState(true);
@@ -150,6 +185,7 @@ export function SettingsModal({
 
   // Restore state
   const [restoreFile, setRestoreFile] = useState<BackupInspection | null>(null);
+  const [restoreUploadBase64, setRestoreUploadBase64] = useState<string | null>(null);
   const [restorePassword, setRestorePassword] = useState("");
   const [restoreTargetMode, setRestoreTargetMode] = useState<"new" | "current">("new");
   const [restoreBusy, setRestoreBusy] = useState(false);
@@ -190,8 +226,24 @@ export function SettingsModal({
       setSecNotice(null);
       setMcpError(null);
       setMcpNotice(null);
+      setVaultActionError(null);
+      setVaultActionNotice(null);
+      setEditingVaultId(null);
     }
   }, [open, initialTab]);
+
+  useEffect(() => {
+    if (!open || tab !== "vaults") return;
+    let cancelled = false;
+    listSshKeys()
+      .then((keys) => {
+        if (!cancelled) setSshKeys(keys);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [open, tab]);
 
   useEffect(() => {
     if (mcpStatus) {
@@ -357,16 +409,26 @@ export function SettingsModal({
     setBackupBusy(true);
     try {
       await onBeforeBackup();
-      const destPath = await pickBackupSavePath(defaultName, encryptBackup);
-      if (!destPath) return;
+      if (isWebServerRuntime()) {
+        const res = await downloadVaultBackup(
+          vaultPath,
+          defaultName,
+          encryptBackup ? backupPassword.trim() : undefined,
+          includeGit,
+        );
+        setLastBackup(res);
+      } else {
+        const destPath = await pickBackupSavePath(defaultName, encryptBackup);
+        if (!destPath) return;
 
-      const res = await backupVault(
-        vaultPath,
-        destPath,
-        encryptBackup ? backupPassword.trim() : undefined,
-        includeGit,
-      );
-      setLastBackup(res);
+        const res = await backupVault(
+          vaultPath,
+          destPath,
+          encryptBackup ? backupPassword.trim() : undefined,
+          includeGit,
+        );
+        setLastBackup(res);
+      }
       setBackupPassword("");
       setBackupPasswordConfirm("");
     } catch (e) {
@@ -380,13 +442,26 @@ export function SettingsModal({
     setRestoreError(null);
     setRestoreSuccess(null);
     setRestorePassword("");
+    setRestoreUploadBase64(null);
     try {
-      const selected = await pickBackupOpenPath();
-      if (!selected) return;
-      const inspection = await inspectBackup(selected);
-      setRestoreFile(inspection);
+      if (isWebServerRuntime()) {
+        const uploaded = await pickBrowserBackupFile();
+        if (!uploaded) return;
+        const inspection = await inspectBackupUpload(
+          uploaded.fileName,
+          uploaded.dataBase64,
+        );
+        setRestoreUploadBase64(uploaded.dataBase64);
+        setRestoreFile(inspection);
+      } else {
+        const selected = await pickBackupOpenPath();
+        if (!selected) return;
+        const inspection = await inspectBackup(selected);
+        setRestoreFile(inspection);
+      }
     } catch (e) {
       setRestoreFile(null);
+      setRestoreUploadBase64(null);
       setRestoreError(String(e));
     }
   };
@@ -415,17 +490,25 @@ export function SettingsModal({
 
     setRestoreBusy(true);
     try {
-      const res = await restoreVault(
-        restoreFile.path,
-        destination,
-        restoreFile.encrypted ? restorePassword.trim() : undefined,
-      );
+      const res =
+        isWebServerRuntime() && restoreUploadBase64
+          ? await restoreVaultUpload(
+              restoreUploadBase64,
+              destination,
+              restoreFile.encrypted ? restorePassword.trim() : undefined,
+            )
+          : await restoreVault(
+              restoreFile.path,
+              destination,
+              restoreFile.encrypted ? restorePassword.trim() : undefined,
+            );
       await onRestoredVault(res.destPath, restoreTargetMode === "new");
       setRestoreSuccess(
         `Restored ${res.fileCount} file(s) to ${res.destPath}.`,
       );
       setRestorePassword("");
       setRestoreFile(null);
+      setRestoreUploadBase64(null);
     } catch (e) {
       setRestoreError(String(e));
     } finally {
@@ -529,7 +612,24 @@ export function SettingsModal({
         </div>
 
         {/* Tab bar */}
-        <div className="flex gap-1 border-b border-[#2c2c34] bg-[#18181d] px-4 py-2 text-xs">
+        <div className="flex flex-wrap gap-1 border-b border-[#2c2c34] bg-[#18181d] px-4 py-2 text-xs">
+          <button
+            type="button"
+            onClick={() => setTab("vaults")}
+            className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition ${
+              tab === "vaults"
+                ? "bg-orange-600/20 text-orange-200 ring-1 ring-orange-500/30"
+                : "text-zinc-400 hover:bg-white/5 hover:text-zinc-200"
+            }`}
+          >
+            <FolderOpen className="h-3.5 w-3.5" />
+            Vaults
+            {vaults.length > 0 && (
+              <span className="rounded bg-white/10 px-1.5 py-0.2 font-mono text-[10px] text-zinc-300">
+                {vaults.length}
+              </span>
+            )}
+          </button>
           <button
             type="button"
             onClick={() => setTab("sync")}
@@ -585,8 +685,290 @@ export function SettingsModal({
 
         {/* Body */}
         <div className="flex-1 space-y-5 overflow-y-auto p-5 text-sm">
+          {tab === "vaults" && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#2c2c34] bg-[#18181d] p-3.5">
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-zinc-100">
+                    Multiple Vaults &amp; Dedicated SSH Keys
+                  </div>
+                  <div className="text-[11px] text-zinc-400">
+                    Register as many local or cloned vaults as you need, each
+                    with its own SSH private key (<code className="text-zinc-300">IdentitiesOnly=yes</code>).
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void onAddVault()}
+                    className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-orange-500"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Folder
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onCloneVault();
+                    }}
+                    className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#383842] bg-[#24242b] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-[#2e2e37]"
+                  >
+                    <GitBranch className="h-3.5 w-3.5 text-orange-400" />
+                    Clone Git
+                  </button>
+                  <button
+                    type="button"
+                    title="Rescan ~/.ssh for private keys"
+                    onClick={() => {
+                      listSshKeys()
+                        .then((keys) => {
+                          setSshKeys(keys);
+                          setVaultActionNotice(
+                            `Found ${keys.length} SSH private key${keys.length === 1 ? "" : "s"} in ~/.ssh.`,
+                          );
+                        })
+                        .catch((e) => setVaultActionError(String(e)));
+                    }}
+                    className="cursor-pointer rounded-lg border border-[#32323a] bg-[#141418] p-1.5 text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {vaultActionError && (
+                <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+                  {vaultActionError}
+                </div>
+              )}
+
+              {vaultActionNotice && (
+                <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  <span>{vaultActionNotice}</span>
+                </div>
+              )}
+
+              {vaults.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-[#34343d] bg-[#16161b] p-6 text-center text-xs text-zinc-400">
+                  No vaults registered yet. Click <strong>Add Folder</strong> or{" "}
+                  <strong>Clone Git</strong> above to add your first vault.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {vaults.map((v) => {
+                    const isActive = activeVault?.id === v.id;
+                    const isEditing = editingVaultId === v.id;
+                    const isBusy = vaultBusyId === v.id;
+
+                    const commitRename = async () => {
+                      const trimmed = editingVaultName.trim();
+                      setEditingVaultId(null);
+                      if (!trimmed || trimmed === v.name) return;
+                      setVaultActionError(null);
+                      setVaultActionNotice(null);
+                      setVaultBusyId(v.id);
+                      try {
+                        await onRenameVault(v.id, trimmed);
+                        setVaultActionNotice(`Renamed vault to "${trimmed}".`);
+                      } catch (err) {
+                        setVaultActionError(String(err));
+                      } finally {
+                        setVaultBusyId(null);
+                      }
+                    };
+
+                    return (
+                      <div
+                        key={v.id}
+                        className={`space-y-3 rounded-lg border p-4 transition ${
+                          isActive
+                            ? "border-orange-500/45 bg-[#1b1a1f]"
+                            : "border-[#2c2c34] bg-[#18181d]"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              {isEditing ? (
+                                <form
+                                  className="flex items-center gap-1.5"
+                                  onSubmit={(e) => {
+                                    e.preventDefault();
+                                    void commitRename();
+                                  }}
+                                >
+                                  <input
+                                    autoFocus
+                                    value={editingVaultName}
+                                    onChange={(e) =>
+                                      setEditingVaultName(e.target.value)
+                                    }
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Escape")
+                                        setEditingVaultId(null);
+                                    }}
+                                    className="rounded border border-orange-500 bg-[#121216] px-2 py-0.5 text-xs text-zinc-100 outline-none"
+                                  />
+                                  <button
+                                    type="submit"
+                                    className="cursor-pointer rounded bg-orange-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-orange-500"
+                                  >
+                                    Save
+                                  </button>
+                                </form>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingVaultId(v.id);
+                                    setEditingVaultName(v.name);
+                                  }}
+                                  title="Click to rename vault"
+                                  className="group/name flex cursor-pointer items-center gap-1.5 text-left text-xs font-semibold text-zinc-100 hover:text-orange-200"
+                                >
+                                  <span>{v.name}</span>
+                                  <PenLine className="h-3 w-3 text-zinc-500 opacity-0 transition group-hover/name:opacity-100" />
+                                </button>
+                              )}
+
+                              {isActive && (
+                                <span className="rounded bg-orange-500/20 px-1.5 py-0.5 text-[10px] font-medium text-orange-300 ring-1 ring-orange-500/30">
+                                  Active
+                                </span>
+                              )}
+                              {v.isGitRepo && (
+                                <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-zinc-300">
+                                  Git
+                                </span>
+                              )}
+                              {!v.exists && (
+                                <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300">
+                                  <AlertTriangle className="h-3 w-3" />
+                                  Folder missing
+                                </span>
+                              )}
+                            </div>
+
+                            <div
+                              className="truncate font-mono text-[11px] text-zinc-400"
+                              title={v.path}
+                            >
+                              {v.path}
+                            </div>
+
+                            {v.remoteUrl && (
+                              <div
+                                className="truncate font-mono text-[10.5px] text-zinc-500"
+                                title={v.remoteUrl}
+                              >
+                                origin: {v.remoteUrl}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {!isActive && (
+                              <button
+                                type="button"
+                                disabled={!v.exists || isBusy}
+                                onClick={() => {
+                                  onSelectVault(v.id);
+                                  onClose();
+                                }}
+                                className="cursor-pointer rounded-md bg-orange-600/90 px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-orange-500 disabled:opacity-40"
+                              >
+                                Switch
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={async () => {
+                                setVaultActionError(null);
+                                setVaultActionNotice(null);
+                                setVaultBusyId(v.id);
+                                try {
+                                  await onRemoveVault(v.id);
+                                  setVaultActionNotice(
+                                    `Removed "${v.name}" from MarkVault (files on disk were not deleted).`,
+                                  );
+                                } catch (err) {
+                                  setVaultActionError(String(err));
+                                } finally {
+                                  setVaultBusyId(null);
+                                }
+                              }}
+                              title="Remove from list (files on disk are untouched)"
+                              className="cursor-pointer rounded-md border border-[#34343d] bg-[#1e1e24] p-1 text-zinc-400 transition hover:border-red-500/40 hover:text-red-300 disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Per-Vault SSH Key */}
+                        <div className="space-y-1.5 border-t border-[#2a2a32] pt-3">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="flex items-center gap-1.5 font-medium text-zinc-300">
+                              <KeyRound className="h-3 w-3 text-orange-400" />
+                              SSH Key
+                            </span>
+                            {v.sshKeyPath && !v.sshKeyExists && (
+                              <span className="text-amber-300">
+                                Key file not found on disk
+                              </span>
+                            )}
+                          </div>
+                          <SshKeyPicker
+                            compact
+                            value={v.sshKeyPath}
+                            knownKeys={sshKeys}
+                            vaultPath={v.exists ? v.path : null}
+                            remoteUrl={v.remoteUrl}
+                            disabled={isBusy}
+                            onChange={async (nextKey) => {
+                              setVaultActionError(null);
+                              setVaultActionNotice(null);
+                              setVaultBusyId(v.id);
+                              try {
+                                await onSetVaultSshKey(v.id, nextKey);
+                                setVaultActionNotice(
+                                  nextKey
+                                    ? `Updated SSH key for "${v.name}".`
+                                    : `Reset "${v.name}" to system default SSH.`,
+                                );
+                              } catch (err) {
+                                setVaultActionError(String(err));
+                                throw err;
+                              } finally {
+                                setVaultBusyId(null);
+                              }
+                            }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
           {tab === "sync" && (
             <div className="space-y-4">
+              {activeVault && (
+                <div className="flex items-center justify-between rounded-lg border border-[#2c2c34] bg-[#151519] px-3.5 py-2 text-xs text-zinc-400">
+                  <span>
+                    Configuring sync schedule for{" "}
+                    <strong className="text-zinc-200">{activeVault.name}</strong>
+                  </span>
+                  <span className="text-[11px] text-zinc-500">
+                    Saved per vault
+                  </span>
+                </div>
+              )}
               <div className="space-y-3 rounded-lg border border-[#2c2c34] bg-[#18181d] p-4">
                 <label className="flex cursor-pointer items-center justify-between gap-4">
                   <div>

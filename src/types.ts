@@ -44,12 +44,49 @@ export interface GitStatus {
   isRepo: boolean;
   branch: string;
   remoteUrl: string | null;
+  sshKeyPath: string | null;
   ahead: number;
   behind: number;
   changedFiles: GitFileChange[];
   conflictedFiles: string[];
   isRebasing: boolean;
   lastCommit: string | null;
+}
+
+export interface SshKeyCandidate {
+  name: string;
+  path: string;
+  displayPath: string;
+  keyType: string | null;
+  comment: string | null;
+  permissionsOk: boolean;
+}
+
+export interface SshTestResult {
+  success: boolean;
+  message: string;
+  details: string | null;
+  permissionsWarning: string | null;
+}
+
+export interface VaultEntryInfo {
+  id: string;
+  name: string;
+  path: string;
+  exists: boolean;
+  isGitRepo: boolean;
+  remoteUrl: string | null;
+  sshKeyPath: string | null;
+  sshKeyExists: boolean;
+  autoSyncEnabled: boolean | null;
+  autoSyncIntervalMinutes: number | null;
+  syncOnOpen: boolean | null;
+  lastOpenedAt: string | null;
+}
+
+export interface VaultsState {
+  activeVaultId: string | null;
+  vaults: VaultEntryInfo[];
 }
 
 export interface GitSyncResult {

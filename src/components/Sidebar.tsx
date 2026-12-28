@@ -1,28 +1,39 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  AlertTriangle,
   Archive,
+  Check,
+  ChevronDown,
   EyeOff,
   FilePlus,
   Files,
   FolderOpen,
   FolderPlus,
+  GitBranch,
   Hash,
+  KeyRound,
   LayoutTemplate,
   Pin,
   PinOff,
+  Plus,
   RefreshCw,
   Search,
   Settings,
+  SlidersHorizontal,
 } from "lucide-react";
-import type { FileNode } from "../types";
+import type { FileNode, VaultEntryInfo } from "../types";
 import type { SettingsTab } from "./SettingsModal";
 import { stripMarkdownExt } from "../lib/wikilinks";
+import { sshKeyShortName } from "../lib/vaultHelpers";
 import { FileTree } from "./FileTree";
 import { SearchPanel } from "./SearchPanel";
 import { TagsPanel } from "./TagsPanel";
 
 interface SidebarProps {
   vaultPath: string;
+  activeVault: VaultEntryInfo | null;
+  vaults: VaultEntryInfo[];
+  vaultMenuToggleToken: number;
   tree: FileNode[];
   activePath: string | null;
   dirtyPaths: Set<string>;
@@ -32,7 +43,9 @@ interface SidebarProps {
   onChangeTab: (tab: "files" | "search" | "tags") => void;
   searchFocusToken: number;
   tagsRefreshToken: number;
-  onOpenVault: () => void;
+  onSelectVault: (vaultId: string) => void;
+  onAddVault: () => void;
+  onCloneVault: () => void;
   onRefresh: () => void;
   onOpenNote: (path: string, lineNumber?: number) => void;
   onTogglePin: (path: string) => void;
@@ -47,6 +60,9 @@ interface SidebarProps {
 
 export function Sidebar({
   vaultPath,
+  activeVault,
+  vaults,
+  vaultMenuToggleToken,
   tree,
   activePath,
   dirtyPaths,
@@ -56,7 +72,9 @@ export function Sidebar({
   onChangeTab,
   searchFocusToken,
   tagsRefreshToken,
-  onOpenVault,
+  onSelectVault,
+  onAddVault,
+  onCloneVault,
   onRefresh,
   onOpenNote,
   onTogglePin,
@@ -76,8 +94,41 @@ export function Sidebar({
     prefix: string;
   }>(null);
   const [newItemName, setNewItemName] = useState("");
+  const [vaultMenuOpen, setVaultMenuOpen] = useState(false);
+  const vaultMenuRef = useRef<HTMLDivElement | null>(null);
 
-  const vaultName = vaultPath.split(/[/\\]/).filter(Boolean).pop() || "Vault";
+  const vaultName =
+    activeVault?.name ||
+    vaultPath.split(/[/\\]/).filter(Boolean).pop() ||
+    "Vault";
+  const activeKeyName = sshKeyShortName(activeVault?.sshKeyPath);
+
+  useEffect(() => {
+    if (vaultMenuToggleToken > 0) {
+      setVaultMenuOpen((v) => !v);
+    }
+  }, [vaultMenuToggleToken]);
+
+  useEffect(() => {
+    if (!vaultMenuOpen) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (
+        vaultMenuRef.current &&
+        !vaultMenuRef.current.contains(e.target as Node)
+      ) {
+        setVaultMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setVaultMenuOpen(false);
+    };
+    window.addEventListener("mousedown", onMouseDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [vaultMenuOpen]);
 
   const toggleFolder = (path: string) => {
     setExpandedFolders((prev) => {
@@ -116,21 +167,158 @@ export function Sidebar({
 
   return (
     <aside className="flex h-full w-64 shrink-0 flex-col border-r border-[#2a2a30] bg-[#161618]">
-      {/* Vault header */}
-      <div className="flex items-center justify-between border-b border-[#25252b] px-3 py-2.5">
+      {/* Vault header & switcher */}
+      <div
+        ref={vaultMenuRef}
+        className="relative flex items-center justify-between gap-1 border-b border-[#25252b] px-2.5 py-2.5"
+      >
         <button
           type="button"
-          onClick={onOpenVault}
-          title={`Switch vault (${vaultPath})`}
-          className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-left transition hover:bg-white/[0.06]"
+          onClick={() => setVaultMenuOpen((v) => !v)}
+          title={
+            activeKeyName
+              ? `Switch vault (${vaultPath}) · SSH key: ${activeKeyName}`
+              : `Switch vault (${vaultPath}) · Ctrl/Cmd+Shift+V`
+          }
+          className={`flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition ${
+            vaultMenuOpen
+              ? "bg-white/[0.09] text-zinc-100"
+              : "hover:bg-white/[0.06]"
+          }`}
         >
           <FolderOpen className="h-4 w-4 shrink-0 text-orange-400" />
           <span className="truncate text-sm font-semibold text-zinc-100">
             {vaultName}
           </span>
+          {activeKeyName && (
+            <KeyRound
+              className={`h-3 w-3 shrink-0 ${
+                activeVault?.sshKeyExists === false
+                  ? "text-amber-400"
+                  : "text-orange-400/80"
+              }`}
+            />
+          )}
+          <ChevronDown
+            className={`ml-auto h-3.5 w-3.5 shrink-0 text-zinc-500 transition ${
+              vaultMenuOpen ? "rotate-180 text-zinc-300" : ""
+            }`}
+          />
         </button>
 
-        <div className="flex items-center gap-0.5">
+        {/* Vault Switcher Popover */}
+        {vaultMenuOpen && (
+          <div className="absolute top-full right-2 left-2 z-40 mt-1 overflow-hidden rounded-xl border border-[#34343d] bg-[#1d1d23] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#2a2a32] px-3 py-2 text-[10.5px]">
+              <span className="font-semibold uppercase tracking-wider text-zinc-400">
+                Vaults ({vaults.length})
+              </span>
+              <span className="font-mono text-[10px] text-zinc-500">
+                ⌘⇧V
+              </span>
+            </div>
+
+            <div className="max-h-64 overflow-y-auto p-1.5">
+              {vaults.map((v) => {
+                const isCurrent =
+                  activeVault?.id === v.id || v.path === vaultPath;
+                const keyName = sshKeyShortName(v.sshKeyPath);
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    disabled={!v.exists}
+                    onClick={() => {
+                      setVaultMenuOpen(false);
+                      if (!isCurrent) onSelectVault(v.id);
+                    }}
+                    className={`flex w-full cursor-pointer items-start gap-2 rounded-lg px-2.5 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                      isCurrent
+                        ? "bg-orange-600/20 text-zinc-100 ring-1 ring-orange-500/30"
+                        : "text-zinc-300 hover:bg-white/[0.06]"
+                    }`}
+                  >
+                    <div className="mt-0.5 shrink-0">
+                      {!v.exists ? (
+                        <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
+                      ) : isCurrent ? (
+                        <Check className="h-3.5 w-3.5 text-orange-400" />
+                      ) : (
+                        <FolderOpen className="h-3.5 w-3.5 text-zinc-500" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-xs font-medium text-zinc-100">
+                          {v.name}
+                        </span>
+                        {!v.exists && (
+                          <span className="shrink-0 rounded bg-amber-500/20 px-1 py-0.5 text-[9.5px] text-amber-300">
+                            Missing
+                          </span>
+                        )}
+                      </div>
+                      <div
+                        className="truncate font-mono text-[10px] text-zinc-500"
+                        title={v.path}
+                      >
+                        {v.path}
+                      </div>
+                      {keyName && (
+                        <div className="mt-1 inline-flex max-w-full items-center gap-1 rounded bg-white/[0.05] px-1.5 py-0.5 font-mono text-[9.5px] text-zinc-300">
+                          <KeyRound
+                            className={`h-2.5 w-2.5 shrink-0 ${
+                              v.sshKeyExists ? "text-orange-400" : "text-amber-400"
+                            }`}
+                          />
+                          <span className="truncate">{keyName}</span>
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="space-y-0.5 border-t border-[#2a2a32] bg-[#18181d] p-1.5 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setVaultMenuOpen(false);
+                  onAddVault();
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-zinc-300 transition hover:bg-white/[0.06] hover:text-zinc-100"
+              >
+                <Plus className="h-3.5 w-3.5 text-orange-400" />
+                <span>Add Existing Folder...</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setVaultMenuOpen(false);
+                  onCloneVault();
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-zinc-300 transition hover:bg-white/[0.06] hover:text-zinc-100"
+              >
+                <GitBranch className="h-3.5 w-3.5 text-orange-400" />
+                <span>Clone Git Repository...</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setVaultMenuOpen(false);
+                  onOpenSettings("vaults");
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-zinc-300 transition hover:bg-white/[0.06] hover:text-zinc-100"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-400" />
+                <span>Manage Vaults &amp; SSH Keys...</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="flex shrink-0 items-center gap-0.5">
           <button
             type="button"
             onClick={() => onChangeTab("files")}
@@ -185,7 +373,7 @@ export function Sidebar({
           </button>
           <button
             type="button"
-            onClick={() => onOpenSettings("sync")}
+            onClick={() => onOpenSettings("vaults")}
             title="Settings (Ctrl/Cmd+,)"
             className="cursor-pointer rounded p-1.5 text-zinc-500 transition hover:bg-white/5 hover:text-zinc-200"
           >

@@ -1,0 +1,18 @@
+[package]
+name = "markvault-core"
+version = "0.4.5"
+description = "Shared local-first Markdown vault, Git sync, crypto, and MCP core for MarkVault"
+authors = ["Carlos Augusto Malucelli"]
+license = "PolyForm-Noncommercial-1.0.0"
+repository = "https://github.com/nopp/markvault"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+walkdir = "2"
+chrono = "0.4"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+aes-gcm = "0.10"
+argon2 = "0.5"
+rand = "0.8"

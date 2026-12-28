@@ -18,6 +18,7 @@
     <img src="https://img.shields.io/badge/macOS-Universal%20(.dmg)-ea580c?style=flat-square&logo=apple&logoColor=white" alt="macOS Universal" />
     <img src="https://img.shields.io/badge/Linux-.rpm%20%7C%20.deb%20%7C%20.AppImage-f97316?style=flat-square&logo=linux&logoColor=white" alt="Linux" />
     <img src="https://img.shields.io/badge/Windows-.exe%20%7C%20.msi-fb923c?style=flat-square&logo=windows&logoColor=white" alt="Windows" />
+    <img src="https://img.shields.io/badge/Self--Hosted-markvault--server%20%7C%20Docker-ea580c?style=flat-square&logo=docker&logoColor=white" alt="Self-Hosted Server & Docker" />
     <img src="https://img.shields.io/badge/Tauri-v2-26262b?style=flat-square&logo=tauri&logoColor=fb923c" alt="Tauri v2" />
     <img src="https://img.shields.io/badge/Sync-Native%20Git-26262b?style=flat-square&logo=git&logoColor=f97316" alt="Git Sync" />
     <img src="https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-ea580c?style=flat-square" alt="PolyForm Noncommercial 1.0.0" />
@@ -28,6 +29,8 @@
 
 ## Features
 
+- **Multiple Vaults & Per-Vault SSH Keys (`Ctrl/Cmd+Shift+V`):** Register and switch seamlessly between multiple local or cloned Markdown vaults (e.g. Personal, Work, Client), each with its own open tabs, pinned notes, Git sync schedule, and dedicated SSH private key (`IdentitiesOnly=yes` + `~/.ssh` key auto-discovery + built-in SSH connection tester + direct Git repository cloning).
+- **Self-Hosted Headless Web Server (`markvault-server` & Docker):** Run MarkVault without a desktop GUI (zero GTK/WebKit/X11 dependencies) as a single embedded Rust binary or Docker container (`amd64`/`arm64`) on a VPS, homelab, or Raspberry Pi — serving the full MarkVault Web UI, live SSE updates, browser backup download/upload, Argon2id `HttpOnly; SameSite=Strict` session authentication, and a centralized `/mcp` endpoint.
 - **Local Markdown Vault:** Open any local folder on disk; create, rename, organize, and delete notes & folders as plain `.md` files.
 - **Live Preview + Source + Reading Modes + Split View (`Ctrl/Cmd+\`):** Clean Live Preview (hides Markdown syntax off the active line, interactive task checkboxes, clickable wikilinks, `#tag` pills) with `Ctrl/Cmd+E` to cycle modes and side-by-side Split View to read or edit two notes simultaneously.
 - **Pinned Notes & Templates (`Ctrl/Cmd+Shift+N`):** Pin frequently used notes to the top of the sidebar and create notes from built-in or custom `Templates/*.md` files with `{{title}}`, `{{date}}`, and `{{time}}` placeholders.
@@ -51,6 +54,7 @@
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl/Cmd + O` | Quick Switcher |
+| `Ctrl/Cmd + Shift + V` | Switch Vaults |
 | `Ctrl/Cmd + Shift + F` | Search across vault |
 | `Ctrl/Cmd + E` | Cycle Live Preview / Reading / Source |
 | `Ctrl/Cmd + S` | Save note |
@@ -112,6 +116,56 @@ You can also copy the **Memory Rule**, **HTTP JSON**, **Claude Code CLI**, or **
   - Hidden encrypted notes (`.vault-secrets/vault.mvsec`), dotfiles (`.git`, `.env`), non-Markdown files, and symlinks escaping the vault root are always blocked.
   - Embedded HTTP MCP access pauses automatically while **App Lock** is active.
 
+## Self-Hosted Headless Web Server (`markvault-server` & Docker)
+
+Run MarkVault on any Linux VPS, homelab, Raspberry Pi (`x86_64` / `arm64`), or Docker host — with **zero GTK/WebKit/X11 dependencies** and **100% Web UI + MCP parity** from any desktop or mobile browser.
+
+### Quick Install on Linux (`x86_64` & `arm64`)
+
+```bash
+curl -fsSL https://github.com/nopp/markvault/releases/latest/download/install.sh | sh -s -- --server
+```
+
+Run locally on loopback:
+```bash
+markvault-server --vault /data/vault --host 127.0.0.1 --port 8787
+```
+
+Run with multiple vaults and remote access (requires an Argon2id password whenever bound beyond `127.0.0.1`):
+```bash
+markvault-server \
+  --vault /data/personal \
+  --vault /data/work \
+  --host 0.0.0.0 \
+  --port 8787 \
+  --password "your-strong-password" \
+  --mcp-allow-write \
+  --mcp-write-folders AI-Memory
+```
+
+### Docker (Multi-Arch `amd64` / `arm64`)
+
+```bash
+docker build -t markvault-server .
+
+docker run -d \
+  --name markvault \
+  -p 8787:8787 \
+  -v /path/to/your/vault:/data/vault \
+  -v markvault-config:/data/config \
+  -v ~/.ssh:/home/markvault/.ssh:ro \
+  -e MARKVAULT_PASSWORD="your-strong-password" \
+  -e MARKVAULT_MCP_TOKEN="mv_replace_with_random_token" \
+  -e MARKVAULT_MCP_ALLOW_WRITE=1 \
+  -e MARKVAULT_MCP_WRITE_FOLDERS="AI-Memory" \
+  markvault-server
+```
+
+### Security & Remote Access Notes
+- **Enforced Argon2id Session Auth:** Whenever bound beyond `127.0.0.1`, `markvault-server` requires a login password (`--password` / `MARKVAULT_PASSWORD`) and issues `HttpOnly; SameSite=Strict` session cookies (with `; Secure` automatically added behind HTTPS proxies sending `X-Forwarded-Proto: https`).
+- **Centralized MCP Endpoint:** Available at `http://<host>:8787/mcp` with Bearer token auth, folder-scoped write rules, and live **Server-Sent Events** (`GET /api/events`) updating connected browsers in real time.
+- **Recommended Exposure:** Place behind **Tailscale** or an HTTPS reverse proxy (**Caddy**, **Nginx**, or **Cloudflare Tunnel**) rather than exposing plain HTTP directly on the public internet.
+
 ## Download Installers
 
 ### Quick Install (One-Line)
@@ -121,7 +175,7 @@ You can also copy the **Memory Rule**, **HTTP JSON**, **Claude Code CLI**, or **
 curl -fsSL https://github.com/nopp/markvault/releases/latest/download/install.sh | sh
 ```
 - On macOS, installs `/Applications/MarkVault.app`, clears unsigned Gatekeeper quarantine attributes, and links the `markvault` CLI so `markvault --mcp` works directly.
-- On Linux, installs the native `.rpm` (Fedora/RHEL) or `.deb` (Ubuntu/Debian) automatically, or pass `--appimage` (`... | sh -s -- --appimage`) for a no-`sudo` install to `~/.local/bin/markvault`.
+- On Linux, installs the native `.rpm` (Fedora/RHEL) or `.deb` (Ubuntu/Debian) automatically, pass `--appimage` for a no-`sudo` desktop install to `~/.local/bin/markvault`, or pass `--server` (`... | sh -s -- --server`) to install the headless `markvault-server` binary (`x86_64` and `arm64`).
 
 **Windows (PowerShell):**
 ```powershell
@@ -172,8 +226,13 @@ npm run tauri build
 npm test
 npm run build
 
-# Run Rust backend unit tests
-cd src-tauri && cargo test
+# Run Rust backend unit tests (core, desktop, and headless server)
+cargo test --manifest-path src-tauri/Cargo.toml -p markvault-core
+cargo test --manifest-path crates/markvault-server/Cargo.toml
+
+# Build standalone headless server with embedded dist/
+npm run build
+cargo build --release --manifest-path crates/markvault-server/Cargo.toml
 ```
 
 ### Cutting a Release

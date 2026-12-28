@@ -2,8 +2,9 @@
 # MarkVault one-line installer for macOS and Linux
 # Usage:
 #   curl -fsSL https://github.com/nopp/markvault/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/nopp/markvault/releases/latest/download/install.sh | sh -s -- --server
 #   curl -fsSL https://github.com/nopp/markvault/releases/latest/download/install.sh | sh -s -- --appimage
-#   curl -fsSL https://github.com/nopp/markvault/releases/latest/download/install.sh | sh -s -- --version v0.3.2
+#   curl -fsSL https://github.com/nopp/markvault/releases/latest/download/install.sh | sh -s -- --version v0.4.5
 
 set -eu
 
@@ -42,15 +43,16 @@ Usage:
   curl -fsSL https://github.com/nopp/markvault/releases/latest/download/install.sh | sh -s -- [OPTIONS]
 
 Options:
-  --version <tag>   Install a specific release tag (e.g. v0.3.2). Defaults to latest.
+  --version <tag>   Install a specific release tag (e.g. v0.4.5). Defaults to latest.
+  --server          (Linux x86_64/arm64) Install headless self-hosted markvault-server binary.
   --appimage        (Linux) Install universal AppImage to ~/.local/bin/markvault (no sudo).
   --rpm             (Linux) Install native .rpm package (Fedora / RHEL).
   --deb             (Linux) Install native .deb package (Ubuntu / Debian).
   -h, --help        Show this help message.
 
 Environment variables:
-  MARKVAULT_VERSION  Release tag to install (e.g. v0.3.2)
-  MARKVAULT_FORMAT   auto | appimage | rpm | deb
+  MARKVAULT_VERSION  Release tag to install (e.g. v0.4.5)
+  MARKVAULT_FORMAT   auto | server | appimage | rpm | deb
   MARKVAULT_BIN_DIR  Directory for CLI binary/symlink (default: ~/.local/bin or /usr/local/bin)
 EOF
 }
@@ -64,6 +66,10 @@ while [ "$#" -gt 0 ]; do
       ;;
     --version=*)
       VERSION="${1#--version=}"
+      shift
+      ;;
+    --server)
+      FORMAT="server"
       shift
       ;;
     --appimage)
@@ -267,10 +273,61 @@ install_linux_deb() {
   ok "MarkVault ${TAG} installed via DEB package"
 }
 
+install_linux_server() {
+  need_cmd tar
+  case "$ARCH" in
+    x86_64|amd64) SERVER_ARCH="x86_64" ;;
+    aarch64|arm64) SERVER_ARCH="arm64" ;;
+    *) err "Pre-built markvault-server binaries are available for Linux x86_64 and arm64 (detected: ${ARCH})." ;;
+  esac
+
+  TARBALL_NAME="markvault-server-${TAG}-linux-${SERVER_ARCH}.tar.gz"
+  TARBALL_PATH="${TMP_DIR}/${TARBALL_NAME}"
+
+  info "Downloading markvault-server ${TAG} (Linux ${SERVER_ARCH})..."
+  curl -fL --progress-bar "${BASE_URL}/${TARBALL_NAME}" -o "$TARBALL_PATH" \
+    || err "Failed to download ${BASE_URL}/${TARBALL_NAME}"
+
+  tar -xzf "$TARBALL_PATH" -C "$TMP_DIR"
+  [ -f "${TMP_DIR}/markvault-server" ] || err "markvault-server binary not found in archive."
+
+  if [ -z "$BIN_DIR" ]; then
+    if [ -d "/usr/local/bin" ] && [ -w "/usr/local/bin" ]; then
+      BIN_DIR="/usr/local/bin"
+    else
+      BIN_DIR="${HOME}/.local/bin"
+    fi
+  fi
+  mkdir -p "$BIN_DIR"
+  DEST_BIN="${BIN_DIR}/markvault-server"
+  mv "${TMP_DIR}/markvault-server" "$DEST_BIN"
+  chmod +x "$DEST_BIN"
+
+  ok "markvault-server ${TAG} installed to ${DEST_BIN}"
+  case ":${PATH}:" in
+    *":${BIN_DIR}:"*) ;;
+    *)
+      say ""
+      say "Tip: add ${BIN_DIR} to your PATH:"
+      say "  export PATH=\"${BIN_DIR}:\$PATH\""
+      ;;
+  esac
+  say ""
+  say "Run the self-hosted web & MCP server:"
+  say "  markvault-server --vault /path/to/your/vault --host 127.0.0.1 --port 8787"
+  say "For remote access (LAN / VPS / Tailscale), set an Argon2id login password:"
+  say "  markvault-server --vault /path/to/your/vault --host 0.0.0.0 --port 8787 --password 'strong-pass'"
+}
+
 install_linux() {
+  if [ "$FORMAT" = "server" ]; then
+    install_linux_server
+    return
+  fi
+
   case "$ARCH" in
     x86_64|amd64) ;;
-    *) err "Pre-built Linux binaries are currently available for x86_64 only (detected: ${ARCH})." ;;
+    *) err "Pre-built Linux desktop binaries are currently available for x86_64 only (detected: ${ARCH}). Use --server for headless arm64." ;;
   esac
 
   case "$FORMAT" in
@@ -314,6 +371,8 @@ case "$OS" in
     ;;
 esac
 
-say ""
-say "Launch MarkVault from your Applications menu, or run MCP stdio mode:"
-say "  markvault --mcp --vault /path/to/your/vault"
+if [ "$FORMAT" != "server" ]; then
+  say ""
+  say "Launch MarkVault from your Applications menu, or run MCP stdio mode:"
+  say "  markvault --mcp --vault /path/to/your/vault"
+fi

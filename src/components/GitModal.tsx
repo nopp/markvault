@@ -6,6 +6,7 @@ import {
   FileWarning,
   GitBranch,
   History,
+  KeyRound,
   Link2,
   RefreshCw,
   RotateCcw,
@@ -15,6 +16,7 @@ import type {
   GitCommitInfo,
   GitStatus,
   GitSyncResult,
+  VaultEntryInfo,
   VaultSettings,
 } from "../types";
 import {
@@ -25,15 +27,18 @@ import {
   gitSetRemote,
 } from "../lib/api";
 import { SYNC_INTERVAL_OPTIONS } from "./SettingsModal";
+import { SshKeyPicker } from "./SshKeyPicker";
 
 interface GitModalProps {
   open: boolean;
   vaultPath: string;
+  activeVault: VaultEntryInfo | null;
   git: GitStatus | null;
   syncing: boolean;
   lastSyncResult: GitSyncResult | null;
   settings: VaultSettings;
   onUpdateSettings: (next: VaultSettings) => void;
+  onSetVaultSshKey: (sshKeyPath: string | null) => Promise<void>;
   onClose: () => void;
   onSyncNow: (commitMessage?: string) => Promise<void>;
   onStatusUpdated: (status: GitStatus) => void;
@@ -43,32 +48,38 @@ interface GitModalProps {
 export function GitModal({
   open,
   vaultPath,
+  activeVault,
   git,
   syncing,
   lastSyncResult,
   settings,
   onUpdateSettings,
+  onSetVaultSshKey,
   onClose,
   onSyncNow,
   onStatusUpdated,
   onOpenConflictedFile,
 }: GitModalProps) {
   const [remoteInput, setRemoteInput] = useState("");
+  const [initSshKey, setInitSshKey] = useState<string | null>(null);
   const [commitMsg, setCommitMsg] = useState("");
   const [commits, setCommits] = useState<GitCommitInfo[]>([]);
   const [busyAction, setBusyAction] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const effectiveSshKey = activeVault?.sshKeyPath ?? git?.sshKeyPath ?? null;
+
   useEffect(() => {
     if (!open) return;
     setError(null);
     setRemoteInput(git?.remoteUrl ?? "");
+    setInitSshKey(effectiveSshKey);
     if (git?.isRepo) {
       gitRecentCommits(vaultPath, 10)
         .then(setCommits)
         .catch(() => setCommits([]));
     }
-  }, [open, git?.remoteUrl, git?.isRepo, git?.lastCommit, vaultPath]);
+  }, [open, git?.remoteUrl, git?.isRepo, git?.lastCommit, vaultPath, effectiveSshKey]);
 
   if (!open) return null;
 
@@ -79,7 +90,14 @@ export function GitModal({
     setBusyAction(true);
     setError(null);
     try {
-      const next = await gitInit(vaultPath, remoteInput.trim() || undefined);
+      const next = await gitInit(
+        vaultPath,
+        remoteInput.trim() || undefined,
+        initSshKey,
+      );
+      if (initSshKey !== effectiveSshKey) {
+        await onSetVaultSshKey(initSshKey);
+      }
       onStatusUpdated(next);
     } catch (e) {
       setError(String(e));
@@ -95,6 +113,18 @@ export function GitModal({
     try {
       const next = await gitSetRemote(vaultPath, remoteInput.trim());
       onStatusUpdated(next);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleSshKeyChange = async (nextKey: string | null) => {
+    setBusyAction(true);
+    setError(null);
+    try {
+      await onSetVaultSshKey(nextKey);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -150,11 +180,13 @@ export function GitModal({
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#2c2c34] px-5 py-3.5">
-          <div className="flex items-center gap-2">
-            <GitBranch className="h-4 w-4 text-orange-400" />
-            <h2 className="text-sm font-semibold text-zinc-100">Git Sync</h2>
+          <div className="flex min-w-0 items-center gap-2">
+            <GitBranch className="h-4 w-4 shrink-0 text-orange-400" />
+            <h2 className="truncate text-sm font-semibold text-zinc-100">
+              Git Sync{activeVault ? ` — ${activeVault.name}` : ""}
+            </h2>
             {git?.isRepo && (
-              <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
+              <span className="shrink-0 rounded bg-zinc-800 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
                 {git.branch}
               </span>
             )}
@@ -186,7 +218,7 @@ export function GitModal({
                 This vault is not a Git repository yet. Initialize it below (a
                 clean <code className="text-zinc-200">.gitignore</code> will be
                 created automatically) and optionally link your private GitHub
-                repository.
+                repository with a dedicated SSH key.
               </p>
 
               <div>
@@ -198,6 +230,20 @@ export function GitModal({
                   onChange={(e) => setRemoteInput(e.target.value)}
                   placeholder="git@github.com:your-user/my-notes-vault.git"
                   className="w-full rounded-lg border border-[#34343d] bg-[#141418] px-3 py-2 font-mono text-xs text-zinc-100 outline-none focus:border-orange-500"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
+                  <KeyRound className="h-3.5 w-3.5 text-orange-400" />
+                  <span>SSH Key (optional — isolated per vault)</span>
+                </label>
+                <SshKeyPicker
+                  value={initSshKey}
+                  onChange={setInitSshKey}
+                  vaultPath={vaultPath}
+                  remoteUrl={remoteInput.trim() || null}
+                  disabled={busyAction}
                 />
               </div>
 
@@ -347,6 +393,31 @@ export function GitModal({
                     Save
                   </button>
                 </div>
+              </div>
+
+              {/* Per-Vault SSH Key */}
+              <div className="space-y-2 rounded-lg border border-[#2c2c34] bg-[#18181d] p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="flex items-center gap-1.5 text-xs font-medium text-zinc-200">
+                    <KeyRound className="h-3.5 w-3.5 text-orange-400" />
+                    <span>SSH Key for this Vault</span>
+                  </label>
+                  <span className="text-[10.5px] text-zinc-500">
+                    Writes local <code className="text-zinc-400">core.sshCommand</code>
+                  </span>
+                </div>
+                <SshKeyPicker
+                  value={effectiveSshKey}
+                  onChange={handleSshKeyChange}
+                  vaultPath={vaultPath}
+                  remoteUrl={remoteInput.trim() || git.remoteUrl}
+                  disabled={busyAction || syncing}
+                />
+                <p className="text-[11px] text-zinc-500">
+                  Assign a dedicated SSH private key (with{" "}
+                  <code className="text-zinc-400">IdentitiesOnly=yes</code>) so
+                  each vault can sync with a different GitHub/GitLab account.
+                </p>
               </div>
 
               {/* Auto-Sync Settings */}

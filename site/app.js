@@ -30,7 +30,7 @@
     },
   };
 
-  let currentVersion = "v0.4.0";
+  let currentVersion = "v0.4.5";
   let currentShotKey = "editor";
 
   const showcaseImg = document.getElementById("showcase-img");
@@ -198,6 +198,16 @@
         { id: "dl-rpm", key: "rpm", asset: findAsset(".rpm") },
         { id: "dl-deb", key: "deb", asset: findAsset(".deb") },
         { id: "dl-appimage", key: "appimage", asset: findAsset(".appimage") },
+        {
+          id: "dl-server-x64",
+          key: "server-x64",
+          asset: findAsset("linux-x86_64.tar.gz"),
+        },
+        {
+          id: "dl-server-arm64",
+          key: "server-arm64",
+          asset: findAsset("linux-arm64.tar.gz"),
+        },
         { id: "dl-exe", key: "exe", asset: findAsset(".exe") },
         { id: "dl-msi", key: "msi", asset: findAsset(".msi") },
       ];

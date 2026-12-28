@@ -10,8 +10,8 @@ import type {
   McpStatus,
   McpVaultChangedEvent,
   OpenTab,
-  SyncIntervalMinutes,
   VaultSettings,
+  VaultsState,
 } from "./types";
 import {
   createFolder,
@@ -20,13 +20,25 @@ import {
   getDemoSnapshot,
   getLockStatus,
   getMcpStatus,
+  getServerRuntimeStatus,
   gitStatus,
   gitSync,
+  importLegacyVaults,
+  isBackendConnected,
   isTauriRuntime,
+  isWebServerRuntime,
   listVaultTree,
+  listVaults,
+  lockServerSession,
   pickVaultFolder,
   readNote,
+  registerVault,
+  removeVault,
   renameEntry,
+  renameVault,
+  setActiveVault,
+  setVaultSshKey,
+  setVaultSyncSettings,
   syncMcpContext,
   writeNote,
 } from "./lib/api";
@@ -35,7 +47,12 @@ import {
   normalizeNewNotePath,
   resolveWikilink,
 } from "./lib/wikilinks";
+import {
+  normalizeSyncInterval,
+  resolveVaultSettings,
+} from "./lib/vaultHelpers";
 import { BacklinksBar } from "./components/BacklinksBar";
+import { CloneVaultModal } from "./components/CloneVaultModal";
 import { Editor } from "./components/Editor";
 import { GitModal } from "./components/GitModal";
 import { HistoryModal } from "./components/HistoryModal";
@@ -54,6 +71,39 @@ const STORAGE_LAST_VAULT = "markvault:lastVault";
 const STORAGE_RECENT_VAULTS = "markvault:recentVaults";
 const STORAGE_SETTINGS = "markvault:settings";
 const STORAGE_PINNED_PREFIX = "markvault:pinned:";
+const STORAGE_TABS_PREFIX = "markvault:tabs:";
+
+interface PersistedVaultTabs {
+  paths: string[];
+  activePath: string | null;
+}
+
+function loadVaultTabs(vPath: string | null): PersistedVaultTabs | null {
+  if (!vPath) return null;
+  try {
+    const raw = localStorage.getItem(`${STORAGE_TABS_PREFIX}${vPath}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PersistedVaultTabs>;
+    if (!Array.isArray(parsed.paths)) return null;
+    return {
+      paths: parsed.paths.filter((p): p is string => typeof p === "string"),
+      activePath: typeof parsed.activePath === "string" ? parsed.activePath : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveVaultTabs(vPath: string, paths: string[], activePath: string | null) {
+  try {
+    localStorage.setItem(
+      `${STORAGE_TABS_PREFIX}${vPath}`,
+      JSON.stringify({ paths, activePath }),
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 function loadPinnedNotes(vPath: string | null): string[] {
   if (!vPath) return [];
@@ -88,15 +138,6 @@ function loadRecentVaults(): string[] {
   }
 }
 
-function normalizeSyncInterval(value: unknown): SyncIntervalMinutes {
-  const num = Number(value);
-  if (num === 5 || num === 15 || num === 30 || num === 60) return num;
-  if (num <= 10) return 5;
-  if (num <= 22) return 15;
-  if (num <= 45) return 30;
-  return 60;
-}
-
 function loadSettings(): VaultSettings {
   try {
     const raw = localStorage.getItem(STORAGE_SETTINGS);
@@ -115,7 +156,7 @@ function loadSettings(): VaultSettings {
 }
 
 function getBrowserPreviewMode(): string | null {
-  if (isTauriRuntime() || typeof window === "undefined") return null;
+  if (isBackendConnected() || typeof window === "undefined") return null;
   return new URLSearchParams(window.location.search).get("preview");
 }
 
@@ -126,15 +167,21 @@ export function App() {
     [previewMode],
   );
 
+  const [vaultsState, setVaultsState] = useState<VaultsState>({
+    activeVaultId: null,
+    vaults: [],
+  });
+  const [vaultsReady, setVaultsReady] = useState(() => Boolean(previewMode));
   const [vaultPath, setVaultPath] = useState<string | null>(() =>
     previewMode ? "/PersonalVault" : localStorage.getItem(STORAGE_LAST_VAULT),
   );
-  const [recentVaults, setRecentVaults] = useState<string[]>(loadRecentVaults);
-  const [settings, setSettings] = useState<VaultSettings>(() =>
+  const [globalSettings, setGlobalSettings] = useState<VaultSettings>(() =>
     previewMode
       ? { autoSyncEnabled: true, autoSyncIntervalMinutes: 15, syncOnOpen: false }
       : loadSettings(),
   );
+  const [cloneModalOpen, setCloneModalOpen] = useState(false);
+  const [vaultMenuToggleToken, setVaultMenuToggleToken] = useState(0);
 
   const [tree, setTree] = useState<FileNode[]>(() => demoSnap?.tree ?? []);
   const [tabs, setTabs] = useState<OpenTab[]>(() => demoSnap?.tabs ?? []);
@@ -149,10 +196,16 @@ export function App() {
   const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
   const [gitModalOpen, setGitModalOpen] = useState(() => previewMode === "git");
   const [settingsOpen, setSettingsOpen] = useState(
-    () => previewMode === "backup" || previewMode === "mcp",
+    () => previewMode === "backup" || previewMode === "mcp" || previewMode === "vaults",
   );
   const [settingsTab, setSettingsTab] = useState<SettingsTab>(() =>
-    previewMode === "backup" ? "backup" : previewMode === "mcp" ? "mcp" : "sync",
+    previewMode === "backup"
+      ? "backup"
+      : previewMode === "mcp"
+        ? "mcp"
+        : previewMode === "vaults"
+          ? "vaults"
+          : "vaults",
   );
   const [secretNotesOpen, setSecretNotesOpen] = useState(
     () => previewMode === "secrets",
@@ -190,32 +243,123 @@ export function App() {
     setToast({ text, kind });
   }, []);
 
-  const openSettings = useCallback((tab: SettingsTab = "sync") => {
+  const openSettings = useCallback((tab: SettingsTab = "vaults") => {
     setSettingsTab(tab);
     setSettingsOpen(true);
   }, []);
 
-  // Load App Lock status before showing any vault content
+  const applyVaultsState = useCallback((next: VaultsState) => {
+    setVaultsState(next);
+    const active =
+      next.vaults.find((v) => v.id === next.activeVaultId && v.exists) ?? null;
+    const nextPath = active?.path ?? null;
+    setVaultPath(nextPath);
+    if (nextPath) {
+      localStorage.setItem(STORAGE_LAST_VAULT, nextPath);
+    } else {
+      localStorage.removeItem(STORAGE_LAST_VAULT);
+    }
+  }, []);
+
+  const handleLockNow = useCallback(() => {
+    setSecretNotesOpen(false);
+    setIsLocked(true);
+    void lockServerSession();
+  }, []);
+
+  // Load App Lock status (and server session state) before showing any vault content
   useEffect(() => {
     if (previewMode) return;
     let cancelled = false;
-    getLockStatus()
-      .then((status) => {
+    (async () => {
+      try {
+        if (isWebServerRuntime()) {
+          const runtime = await getServerRuntimeStatus();
+          if (cancelled) return;
+          if (runtime) {
+            setLockStatus({
+              enabled: runtime.authRequired,
+              autoLockMinutes: runtime.autoLockMinutes,
+            });
+            setIsLocked(runtime.authRequired && !runtime.authenticated);
+            return;
+          }
+        }
+        const status = await getLockStatus();
         if (cancelled) return;
         setLockStatus(status);
         setIsLocked(status.enabled);
-      })
-      .catch(() => {})
-      .finally(() => {
+      } catch {
+        // ignore startup lock check errors
+      } finally {
         if (!cancelled) setLockReady(true);
-      });
+      }
+    })();
     return () => {
       cancelled = true;
     };
+  }, [previewMode]);
+
+  // Listen for 401 responses from markvault-server to show LockScreen immediately
+  useEffect(() => {
+    if (!isWebServerRuntime()) return;
+    const onAuthRequired = () => {
+      setSecretNotesOpen(false);
+      setIsLocked(true);
+    };
+    window.addEventListener("markvault-auth-required", onAuthRequired);
+    return () =>
+      window.removeEventListener("markvault-auth-required", onAuthRequired);
   }, []);
 
-  // Load initial MCP server status
+  // Load registered vaults and migrate any legacy localStorage vaults once unlocked
   useEffect(() => {
+    if (!lockReady || isLocked) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        let state = await listVaults();
+        if (state.vaults.length === 0 && !previewMode && !isWebServerRuntime()) {
+          const legacyLast = localStorage.getItem(STORAGE_LAST_VAULT);
+          const legacyRecent = loadRecentVaults();
+          const candidates = Array.from(
+            new Set([
+              ...(legacyLast ? [legacyLast] : []),
+              ...legacyRecent,
+            ]),
+          );
+          if (candidates.length > 0) {
+            state = await importLegacyVaults(candidates, legacyLast);
+          }
+        }
+        if (cancelled) return;
+        setVaultsState(state);
+        if (!previewMode) {
+          const active =
+            state.vaults.find(
+              (v) => v.id === state.activeVaultId && v.exists,
+            ) ?? null;
+          setVaultPath(active?.path ?? null);
+          if (active?.path) {
+            localStorage.setItem(STORAGE_LAST_VAULT, active.path);
+          } else {
+            localStorage.removeItem(STORAGE_LAST_VAULT);
+          }
+        }
+      } catch {
+        // fallback to existing state
+      } finally {
+        if (!cancelled) setVaultsReady(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [lockReady, isLocked, previewMode]);
+
+  // Load initial MCP server status once unlocked
+  useEffect(() => {
+    if (!lockReady || isLocked) return;
     let cancelled = false;
     getMcpStatus()
       .then((status) => {
@@ -225,11 +369,11 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [lockReady, isLocked]);
 
   // Keep MCP server aware of the active vault path and lock state
   useEffect(() => {
-    if (!lockReady || previewMode) return;
+    if (!lockReady || previewMode || (isWebServerRuntime() && isLocked)) return;
     let cancelled = false;
     syncMcpContext(vaultPath, isLocked)
       .then((status) => {
@@ -247,11 +391,11 @@ export function App() {
       return;
     }
     const timeoutMs = lockStatus.autoLockMinutes * 60 * 1000;
-    let timerId = window.setTimeout(() => setIsLocked(true), timeoutMs);
+    let timerId = window.setTimeout(() => handleLockNow(), timeoutMs);
 
     const resetTimer = () => {
       window.clearTimeout(timerId);
-      timerId = window.setTimeout(() => setIsLocked(true), timeoutMs);
+      timerId = window.setTimeout(() => handleLockNow(), timeoutMs);
     };
 
     window.addEventListener("mousemove", resetTimer, { passive: true });
@@ -264,13 +408,26 @@ export function App() {
       window.removeEventListener("keydown", resetTimer);
       window.removeEventListener("mousedown", resetTimer);
     };
-  }, [lockStatus.enabled, lockStatus.autoLockMinutes, isLocked]);
+  }, [lockStatus.enabled, lockStatus.autoLockMinutes, isLocked, handleLockNow]);
 
   useEffect(() => {
     if (!toast) return;
     const t = window.setTimeout(() => setToast(null), 3600);
     return () => window.clearTimeout(t);
   }, [toast]);
+
+  const activeVault = useMemo(
+    () =>
+      vaultsState.vaults.find((v) => v.id === vaultsState.activeVaultId) ??
+      vaultsState.vaults.find((v) => v.path === vaultPath) ??
+      null,
+    [vaultsState, vaultPath],
+  );
+
+  const settings = useMemo(
+    () => resolveVaultSettings(activeVault, globalSettings),
+    [activeVault, globalSettings],
+  );
 
   const notes = useMemo(() => flattenNotes(tree), [tree]);
 
@@ -295,18 +452,30 @@ export function App() {
   );
 
   const updateSettings = (next: VaultSettings) => {
-    setSettings(next);
+    setGlobalSettings(next);
     localStorage.setItem(STORAGE_SETTINGS, JSON.stringify(next));
+    if (activeVault) {
+      setVaultSyncSettings(
+        activeVault.id,
+        next.autoSyncEnabled,
+        next.autoSyncIntervalMinutes,
+        next.syncOnOpen,
+      )
+        .then(setVaultsState)
+        .catch(() => {});
+    }
   };
 
-  const rememberVault = useCallback((path: string) => {
-    localStorage.setItem(STORAGE_LAST_VAULT, path);
-    setRecentVaults((prev) => {
-      const next = [path, ...prev.filter((p) => p !== path)].slice(0, 6);
-      localStorage.setItem(STORAGE_RECENT_VAULTS, JSON.stringify(next));
-      return next;
-    });
-  }, []);
+  // Persist open tabs per vault so switching vaults restores your workspace
+  useEffect(() => {
+    if (!vaultPath || previewMode) return;
+    if (tabs.length === 0 && activePath === null) return;
+    saveVaultTabs(
+      vaultPath,
+      tabs.map((t) => t.path),
+      activePath,
+    );
+  }, [vaultPath, tabs, activePath, previewMode]);
 
   const refreshGitStatus = useCallback(async (vPath: string) => {
     try {
@@ -334,27 +503,26 @@ export function App() {
   );
 
   // Live-refresh tree, git status, and clean open tabs when an AI agent writes via MCP
+  // Supports both Tauri events (desktop) and Server-Sent Events (markvault-server).
   useEffect(() => {
-    if (!vaultPath || !isTauriRuntime()) return;
+    if (!vaultPath || isLocked || !isBackendConnected()) return;
     let disposed = false;
-    let unlisten: (() => void) | null = null;
 
-    void listen<McpVaultChangedEvent>("mcp-vault-changed", async (event) => {
+    const handleMcpChange = async (changedPath: string) => {
       if (disposed) return;
-      const { path } = event.payload;
       await refreshTree(vaultPath);
       void refreshGitStatus(vaultPath);
       setBacklinksRefresh((n) => n + 1);
 
-      const openTab = tabsRef.current.find((t) => t.path === path);
+      const openTab = tabsRef.current.find((t) => t.path === changedPath);
       if (openTab) {
         if (openTab.content === openTab.savedContent) {
           try {
-            const fresh = await readNote(vaultPath, path);
+            const fresh = await readNote(vaultPath, changedPath);
             if (!disposed) {
               setTabs((prev) =>
                 prev.map((t) =>
-                  t.path === path
+                  t.path === changedPath
                     ? { ...t, content: fresh, savedContent: fresh }
                     : t,
                 ),
@@ -364,22 +532,51 @@ export function App() {
             // ignore transient read errors
           }
         } else {
-          showToast(`AI updated "${path}" via MCP (unsaved local edits preserved)`);
+          showToast(
+            `AI updated "${changedPath}" via MCP (unsaved local edits preserved)`,
+          );
         }
       }
-    }).then((fn) => {
-      if (disposed) {
-        fn();
-      } else {
-        unlisten = fn;
-      }
-    });
-
-    return () => {
-      disposed = true;
-      if (unlisten) unlisten();
     };
-  }, [vaultPath, refreshTree, refreshGitStatus, showToast]);
+
+    if (isTauriRuntime()) {
+      let unlisten: (() => void) | null = null;
+      void listen<McpVaultChangedEvent>("mcp-vault-changed", (event) => {
+        void handleMcpChange(event.payload.path);
+      }).then((fn) => {
+        if (disposed) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
+      });
+
+      return () => {
+        disposed = true;
+        if (unlisten) unlisten();
+      };
+    }
+
+    if (isWebServerRuntime() && typeof EventSource !== "undefined") {
+      const es = new EventSource("/api/events");
+      const listener = (ev: MessageEvent<string>) => {
+        try {
+          const payload = JSON.parse(ev.data) as McpVaultChangedEvent;
+          if (payload?.path) {
+            void handleMcpChange(payload.path);
+          }
+        } catch {
+          // ignore malformed SSE event
+        }
+      };
+      es.addEventListener("mcp-vault-changed", listener as EventListener);
+      return () => {
+        disposed = true;
+        es.removeEventListener("mcp-vault-changed", listener as EventListener);
+        es.close();
+      };
+    }
+  }, [vaultPath, isLocked, refreshTree, refreshGitStatus, showToast]);
 
   const saveTabNow = useCallback(
     async (path: string, explicitContent?: string) => {
@@ -690,7 +887,11 @@ export function App() {
       setSyncing(true);
       try {
         await saveAllDirtyTabs();
-        const result = await gitSync(vaultPath, commitMessage);
+        const result = await gitSync(
+          vaultPath,
+          commitMessage,
+          activeVault?.sshKeyPath ?? null,
+        );
         setLastSyncResult(result);
 
         if (result.hasConflicts) {
@@ -738,13 +939,20 @@ export function App() {
         setSyncing(false);
       }
     },
-    [vaultPath, syncing, saveAllDirtyTabs, refreshTree, refreshGitStatus, showToast],
+    [
+      vaultPath,
+      activeVault?.sshKeyPath,
+      syncing,
+      saveAllDirtyTabs,
+      refreshTree,
+      refreshGitStatus,
+      showToast,
+    ],
   );
 
   // Load vault whenever vaultPath changes
   useEffect(() => {
     if (!vaultPath || previewMode) return;
-    rememberVault(vaultPath);
     setTabs([]);
     setActivePath(null);
     setSplitPath(null);
@@ -760,11 +968,35 @@ export function App() {
       await refreshGitStatus(vaultPath);
 
       const firstNotes = flattenNotes(loadedTree);
-      if (firstNotes.length > 0) {
-        if (previewMode) {
-          const arch = firstNotes.find((n) => n.path === "Architecture.md");
-          if (arch) await openNote(arch.path);
+      const validPaths = new Set(firstNotes.map((n) => n.path));
+      const saved = loadVaultTabs(vaultPath);
+      const restorable = (saved?.paths ?? []).filter((p) => validPaths.has(p));
+
+      if (restorable.length > 0) {
+        const loadedTabs: OpenTab[] = [];
+        for (const p of restorable) {
+          try {
+            const content = await readNote(vaultPath, p);
+            loadedTabs.push({
+              path: p,
+              name: p.split("/").pop() ?? p,
+              content,
+              savedContent: content,
+            });
+          } catch {
+            // skip unreadable note
+          }
         }
+        if (!cancelled && loadedTabs.length > 0) {
+          setTabs(loadedTabs);
+          const restoredActive =
+            saved?.activePath &&
+            loadedTabs.some((t) => t.path === saved.activePath)
+              ? saved.activePath
+              : loadedTabs[0].path;
+          setActivePath(restoredActive);
+        }
+      } else if (firstNotes.length > 0) {
         const preferred =
           firstNotes.find((n) => n.basename.toLowerCase() === "welcome") ??
           firstNotes.find((n) => n.basename.toLowerCase() === "readme") ??
@@ -805,13 +1037,98 @@ export function App() {
     handleSyncNow,
   ]);
 
-  const handleOpenVaultPicker = async () => {
-    const picked = await pickVaultFolder();
-    if (picked) {
+  const closeVaultScopedModals = useCallback(() => {
+    setSecretNotesOpen(false);
+    setHistoryOpen(false);
+    setTemplateModalOpen(false);
+    setQuickSwitcherOpen(false);
+  }, []);
+
+  const handleSelectVault = useCallback(
+    async (vaultId: string) => {
+      if (activeVault?.id === vaultId) return;
       await saveAllDirtyTabs();
-      setVaultPath(picked);
+      closeVaultScopedModals();
+      try {
+        const next = await setActiveVault(vaultId);
+        applyVaultsState(next);
+        const switched = next.vaults.find((v) => v.id === vaultId);
+        if (switched) showToast(`Switched to "${switched.name}"`);
+      } catch (e) {
+        showToast(`Failed to switch vault: ${String(e)}`, "error");
+      }
+    },
+    [activeVault?.id, saveAllDirtyTabs, closeVaultScopedModals, applyVaultsState, showToast],
+  );
+
+  const handleOpenVaultPicker = useCallback(async () => {
+    const picked = await pickVaultFolder();
+    if (!picked) return;
+    await saveAllDirtyTabs();
+    closeVaultScopedModals();
+    try {
+      const next = await registerVault(picked, undefined, null, true);
+      applyVaultsState(next);
+      const added = next.vaults.find((v) => v.id === next.activeVaultId);
+      if (added) showToast(`Opened vault "${added.name}"`);
+    } catch (e) {
+      showToast(`Failed to open vault: ${String(e)}`, "error");
     }
-  };
+  }, [saveAllDirtyTabs, closeVaultScopedModals, applyVaultsState, showToast]);
+
+  const handleRenameVault = useCallback(
+    async (vaultId: string, name: string) => {
+      const next = await renameVault(vaultId, name);
+      setVaultsState(next);
+    },
+    [],
+  );
+
+  const handleSetVaultSshKey = useCallback(
+    async (vaultId: string, sshKeyPath: string | null) => {
+      const next = await setVaultSshKey(vaultId, sshKeyPath);
+      setVaultsState(next);
+      const target = next.vaults.find((v) => v.id === vaultId);
+      if (target && target.path === vaultPath) {
+        void refreshGitStatus(target.path);
+      }
+    },
+    [vaultPath, refreshGitStatus],
+  );
+
+  const handleRemoveVault = useCallback(
+    async (vaultId: string) => {
+      const removingActive = activeVault?.id === vaultId;
+      if (removingActive) {
+        await saveAllDirtyTabs();
+        closeVaultScopedModals();
+      }
+      const next = await removeVault(vaultId);
+      if (removingActive) {
+        applyVaultsState(next);
+      } else {
+        setVaultsState(next);
+      }
+    },
+    [activeVault?.id, saveAllDirtyTabs, closeVaultScopedModals, applyVaultsState],
+  );
+
+  const handleClonedVault = useCallback(
+    async (nextState: VaultsState) => {
+      await saveAllDirtyTabs();
+      closeVaultScopedModals();
+      applyVaultsState(nextState);
+      const active = nextState.vaults.find(
+        (v) => v.id === nextState.activeVaultId,
+      );
+      showToast(
+        active
+          ? `Cloned and opened "${active.name}"`
+          : "Repository cloned and opened",
+      );
+    },
+    [saveAllDirtyTabs, closeVaultScopedModals, applyVaultsState, showToast],
+  );
 
   const handleNoteContentChange = useCallback(
     (targetPath: string, nextContent: string) => {
@@ -909,7 +1226,9 @@ export function App() {
     async (destVaultPath: string, switchToVault: boolean) => {
       if (switchToVault) {
         await saveAllDirtyTabs();
-        setVaultPath(destVaultPath);
+        closeVaultScopedModals();
+        const next = await registerVault(destVaultPath, undefined, null, true);
+        applyVaultsState(next);
         showToast("Backup restored and vault opened");
         return;
       }
@@ -931,7 +1250,15 @@ export function App() {
         showToast("Backup restored into current vault");
       }
     },
-    [vaultPath, saveAllDirtyTabs, refreshTree, refreshGitStatus, showToast],
+    [
+      vaultPath,
+      saveAllDirtyTabs,
+      closeVaultScopedModals,
+      applyVaultsState,
+      refreshTree,
+      refreshGitStatus,
+      showToast,
+    ],
   );
 
   // Global keyboard shortcuts
@@ -948,6 +1275,9 @@ export function App() {
       } else if (key === "\\" && !e.shiftKey) {
         e.preventDefault();
         if (activePath) void handleToggleSplit();
+      } else if (key === "v" && e.shiftKey) {
+        e.preventDefault();
+        if (vaultPath) setVaultMenuToggleToken((t) => t + 1);
       } else if (key === "h" && e.shiftKey) {
         e.preventDefault();
         if (vaultPath) setSecretNotesOpen((v) => !v);
@@ -959,8 +1289,7 @@ export function App() {
         if (vaultPath) setTemplateModalOpen((v) => !v);
       } else if (key === "l" && !e.shiftKey && lockStatus.enabled) {
         e.preventDefault();
-        setSecretNotesOpen(false);
-        setIsLocked(true);
+        handleLockNow();
       } else if (key === "o" && !e.shiftKey) {
         e.preventDefault();
         if (vaultPath) setQuickSwitcherOpen((v) => !v);
@@ -1009,6 +1338,7 @@ export function App() {
     saveTabNow,
     handleQuickNewNote,
     handleCloseTab,
+    handleLockNow,
     showToast,
   ]);
 
@@ -1020,29 +1350,48 @@ export function App() {
     return <LockScreen onUnlocked={() => setIsLocked(false)} />;
   }
 
+  if (!vaultsReady) {
+    return <div className="h-full w-full bg-[#18181b]" />;
+  }
+
   if (!vaultPath) {
     return (
       <>
         <WelcomeScreen
           onOpenVault={() => void handleOpenVaultPicker()}
+          onCloneVault={() => setCloneModalOpen(true)}
           onOpenRestore={() => openSettings("backup")}
-          onOpenSecurity={() => openSettings("security")}
-          recentVaults={recentVaults}
-          onSelectRecent={(path) => setVaultPath(path)}
+          onOpenSettings={() => openSettings("vaults")}
+          vaults={vaultsState.vaults}
+          onSelectVault={(id) => void handleSelectVault(id)}
+          onRemoveVault={(id) => void handleRemoveVault(id)}
+        />
+        <CloneVaultModal
+          open={cloneModalOpen}
+          onClose={() => setCloneModalOpen(false)}
+          onCloned={(next) => void handleClonedVault(next)}
         />
         <SettingsModal
           open={settingsOpen}
           initialTab={settingsTab}
           vaultPath={null}
+          vaults={vaultsState.vaults}
+          activeVault={null}
           git={null}
           settings={settings}
           lockStatus={lockStatus}
           mcpStatus={mcpStatus}
           onClose={() => setSettingsOpen(false)}
+          onSelectVault={(id) => void handleSelectVault(id)}
+          onAddVault={handleOpenVaultPicker}
+          onCloneVault={() => setCloneModalOpen(true)}
+          onRenameVault={handleRenameVault}
+          onSetVaultSshKey={handleSetVaultSshKey}
+          onRemoveVault={handleRemoveVault}
           onUpdateSettings={updateSettings}
           onUpdateLockStatus={setLockStatus}
           onUpdateMcpStatus={setMcpStatus}
-          onLockNow={() => setIsLocked(true)}
+          onLockNow={handleLockNow}
           onBeforeBackup={saveAllDirtyTabs}
           onRestoredVault={handleRestoredVault}
           onOpenGitModal={() => setGitModalOpen(true)}
@@ -1056,6 +1405,9 @@ export function App() {
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <Sidebar
           vaultPath={vaultPath}
+          activeVault={activeVault}
+          vaults={vaultsState.vaults}
+          vaultMenuToggleToken={vaultMenuToggleToken}
           tree={tree}
           activePath={activePath}
           dirtyPaths={dirtyPaths}
@@ -1065,7 +1417,9 @@ export function App() {
           onChangeTab={setSidebarTab}
           searchFocusToken={searchFocusToken}
           tagsRefreshToken={backlinksRefresh}
-          onOpenVault={() => void handleOpenVaultPicker()}
+          onSelectVault={(id) => void handleSelectVault(id)}
+          onAddVault={() => void handleOpenVaultPicker()}
+          onCloneVault={() => setCloneModalOpen(true)}
           onRefresh={() => {
             void refreshTree(vaultPath);
             void refreshGitStatus(vaultPath);
@@ -1112,7 +1466,7 @@ export function App() {
                     />
                   ) : (
                     <Editor
-                      docKey={`primary:${activeTab.path}`}
+                      docKey={`primary:${vaultPath}:${activeTab.path}`}
                       content={activeTab.content}
                       mode={mode}
                       notes={notes}
@@ -1240,7 +1594,7 @@ export function App() {
                     />
                   ) : (
                     <Editor
-                      docKey={`split:${splitTab.path}`}
+                      docKey={`split:${vaultPath}:${splitTab.path}`}
                       content={splitTab.content}
                       mode={splitMode}
                       notes={notes}
@@ -1258,6 +1612,7 @@ export function App() {
       </div>
 
       <StatusBar
+        activeVault={activeVault}
         git={git}
         syncing={syncing}
         lastSyncText={lastSyncText}
@@ -1270,10 +1625,7 @@ export function App() {
         onOpenGitModal={() => setGitModalOpen(true)}
         onOpenSettings={openSettings}
         onOpenSecretNotes={() => setSecretNotesOpen(true)}
-        onLockNow={() => {
-          setSecretNotesOpen(false);
-          setIsLocked(true);
-        }}
+        onLockNow={handleLockNow}
       />
 
       <SecretNotesModal
@@ -1303,19 +1655,33 @@ export function App() {
         }}
       />
 
+      <CloneVaultModal
+        open={cloneModalOpen}
+        onClose={() => setCloneModalOpen(false)}
+        onCloned={(next) => void handleClonedVault(next)}
+      />
+
       <SettingsModal
         open={settingsOpen}
         initialTab={settingsTab}
         vaultPath={vaultPath}
+        vaults={vaultsState.vaults}
+        activeVault={activeVault}
         git={git}
         settings={settings}
         lockStatus={lockStatus}
         mcpStatus={mcpStatus}
         onClose={() => setSettingsOpen(false)}
+        onSelectVault={(id) => void handleSelectVault(id)}
+        onAddVault={handleOpenVaultPicker}
+        onCloneVault={() => setCloneModalOpen(true)}
+        onRenameVault={handleRenameVault}
+        onSetVaultSshKey={handleSetVaultSshKey}
+        onRemoveVault={handleRemoveVault}
         onUpdateSettings={updateSettings}
         onUpdateLockStatus={setLockStatus}
         onUpdateMcpStatus={setMcpStatus}
-        onLockNow={() => setIsLocked(true)}
+        onLockNow={handleLockNow}
         onBeforeBackup={saveAllDirtyTabs}
         onRestoredVault={handleRestoredVault}
         onOpenGitModal={() => setGitModalOpen(true)}
@@ -1332,11 +1698,21 @@ export function App() {
       <GitModal
         open={gitModalOpen}
         vaultPath={vaultPath}
+        activeVault={activeVault}
         git={git}
         syncing={syncing}
         lastSyncResult={lastSyncResult}
         settings={settings}
         onUpdateSettings={updateSettings}
+        onSetVaultSshKey={async (nextKey) => {
+          if (activeVault) {
+            await handleSetVaultSshKey(activeVault.id, nextKey);
+          } else {
+            const next = await registerVault(vaultPath, undefined, nextKey, true);
+            setVaultsState(next);
+            void refreshGitStatus(vaultPath);
+          }
+        }}
         onClose={() => setGitModalOpen(false)}
         onSyncNow={handleSyncNow}
         onStatusUpdated={setGit}
