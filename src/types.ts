@@ -233,6 +233,7 @@ export interface TerminalSettings {
   cursorBlink: boolean;
   scrollback: number;
   defaultCwdMode: TerminalCwdMode;
+  defaultStartupView: WorkspaceView;
   customShell: string;
 }
 

@@ -7,15 +7,19 @@ All notable changes to MarkVault are documented in this file.
 ### Added
 - **Integrated Multi-Tab Split Terminal (Desktop):**
   - Native Rust PTY backend (`portable-pty`) + `xterm.js` frontend with persistent session registry so splitting panes or switching modes never interrupts running shells or AI agents.
-  - Three clean workspace modes: **Notes** (unchanged and opaque), **Split (Notes + Terminal)** with a mouse-draggable divider, and full **Terminal** mode (`Cmd/Ctrl+\`` to toggle, `Cmd/Ctrl+Shift+\`` for Split).
+  - Three clean workspace modes: **Notes** (opaque), **Split (Notes + Terminal)** with a mouse-draggable divider, and full **Terminal** mode (`Cmd/Ctrl+\`` to toggle, `Cmd/Ctrl+Shift+\`` for Split), plus a **Default Startup View** setting under **Settings → Terminal** to launch directly into Terminal, Split, or Notes.
   - Top terminal tab bar with double-click rename, active pane count badges, and `+ ▾` quick-launch presets (**Shell in Active Vault**, **Shell in Home (~)**, **Claude Code**, **Codex CLI**), exporting `MARKVAULT_VAULT_PATH`.
   - Recursive **vertical (`Cmd+D`) and horizontal (`Cmd+Shift+D`) split panes** inside every tab with mouse-draggable resize dividers (double-click divider to reset 50/50), inline search (`Cmd+F`), clickable links, and clean keyboard shortcut isolation.
+  - **Right-Click Context Menu & Create Note from Selection:** select any text in the terminal and right-click to **Create Note...** (auto-suggested title, choose destination folder or vault root, optional code-block wrap, Create or Create & Open) or 1-click **Quick Create Note**, alongside Copy, Paste, Split, Clear, and Fonts & Transparency.
   - **Real window transparency & native OS blur** (`transparent: true` + macOS Vibrancy / Windows Acrylic) controlled via a live opacity slider (`35%–100%`) and vibrancy toggle, keeping Notes mode opaque for readability.
-  - **Automatic system monospace & Nerd Font scanner** (`ttf-parser`), plus font size, line height, scrollback, cursor style, custom shell path, and 5 terminal color themes (MarkVault Dark, Carbon, Tokyo Night, Catppuccin Mocha, Dracula) accessible from the top-bar appearance popover and **Settings → Terminal**.
+  - **Visual Installed Font Picker & Themes:** searchable font picker scanning actually installed system monospace & Nerd Fonts (`ttf-parser`, with native `ui-monospace` SF Mono mapping on macOS) with live typeface preview, font size, line height, scrollback, cursor style, custom shell path, and 5 color themes (MarkVault Dark, Carbon, Tokyo Night, Catppuccin Mocha, Dracula).
   - Desktop-only (Tauri) by design so `markvault-server` web deployments remain hardened with zero remote shell exposure.
+- **Unified Minimal UI Redesign:**
+  - Single 40px unified top bar with macOS native Overlay titlebar (`titleBarStyle: "Overlay"`, `hiddenTitle: true`, draggable window region) and one single-source-of-truth `Notes | Split | Terminal` switcher.
+  - Slim `44px` **Activity Rail** on the left with collapsible Sidebar (`Cmd/Ctrl+Shift+B`), Files/Search/Tags navigation, Hidden Notes, MCP indicator, Backup, Lock, and Settings — eliminating duplicated controls from the Sidebar header and StatusBar.
 
 ### Fixed
-- **GitHub Pages Downloads Layout:** Fixed uneven 3-column card widths on desktop caused by long unbroken `curl` command URLs expanding the Linux column and wrapping the Windows download buttons.
+- **GitHub Pages Downloads Layout & Fresh Screenshots:** Fixed uneven 3-column download card widths caused by long unbroken `curl` URLs, and refreshed all landing-page screenshots (including a new **Integrated Terminal & Split** showcase tab).
 
 ## [v0.4.5] - 2026-12-28
 

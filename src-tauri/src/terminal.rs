@@ -561,9 +561,18 @@ fn extract_font_families_from_file(path: &Path, out: &mut BTreeSet<String>) {
             continue;
         };
 
-        // Ignore proportional "Nerd Font Propo" variants or internal Apple hidden fonts
+        // Ignore proportional "Nerd Font Propo" variants, symbol/emoji/braille, or internal hidden fonts
         let lower = chosen.to_ascii_lowercase();
-        if lower.contains("propo") || lower.contains("emoji") || lower.contains("braille") {
+        if lower.contains("propo")
+            || lower.contains("emoji")
+            || lower.contains("braille")
+            || lower.contains("symbol")
+            || lower.contains("lastresort")
+            || lower.contains("wingdings")
+            || lower.contains("webdings")
+            || lower.contains("zapf dingbats")
+            || chosen.starts_with("STIX")
+        {
             continue;
         }
 
@@ -602,10 +611,11 @@ pub fn list_monospace_fonts() -> Vec<String> {
         if let Some(home) = dirs::home_dir() {
             dirs_to_scan.push(home.join("Library/Fonts"));
         }
-        // SF Mono is built into macOS / Terminal / Xcode even if outside main Fonts dir
+        // Built-in macOS monospace fonts (SF Mono uses CSS ui-monospace in WebKit)
         found.insert("SF Mono".to_string());
         found.insert("Menlo".to_string());
         found.insert("Monaco".to_string());
+        found.insert("Courier New".to_string());
     }
 
     #[cfg(target_os = "linux")]
@@ -625,6 +635,7 @@ pub fn list_monospace_fonts() -> Vec<String> {
             dirs_to_scan.push(local.join(r"Microsoft\Windows\Fonts"));
         }
         found.insert("Consolas".to_string());
+        found.insert("Courier New".to_string());
     }
 
     for dir in dirs_to_scan {

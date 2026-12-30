@@ -1,24 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
-  Archive,
   Check,
   ChevronDown,
-  EyeOff,
   FilePlus,
-  Files,
   FolderOpen,
   FolderPlus,
   GitBranch,
-  Hash,
   KeyRound,
   LayoutTemplate,
   Pin,
   PinOff,
   Plus,
   RefreshCw,
-  Search,
-  Settings,
   SlidersHorizontal,
 } from "lucide-react";
 import type { FileNode, VaultEntryInfo } from "../types";
@@ -40,7 +34,6 @@ interface SidebarProps {
   conflictedPaths: Set<string>;
   pinnedPaths: string[];
   sidebarTab: "files" | "search" | "tags";
-  onChangeTab: (tab: "files" | "search" | "tags") => void;
   searchFocusToken: number;
   tagsRefreshToken: number;
   onSelectVault: (vaultId: string) => void;
@@ -55,7 +48,6 @@ interface SidebarProps {
   onRename: (oldPath: string, newPath: string) => Promise<void>;
   onDelete: (path: string, isDir: boolean) => Promise<void>;
   onOpenSettings: (tab?: SettingsTab) => void;
-  onOpenSecretNotes: () => void;
 }
 
 export function Sidebar({
@@ -69,7 +61,6 @@ export function Sidebar({
   conflictedPaths,
   pinnedPaths,
   sidebarTab,
-  onChangeTab,
   searchFocusToken,
   tagsRefreshToken,
   onSelectVault,
@@ -84,7 +75,6 @@ export function Sidebar({
   onRename,
   onDelete,
   onOpenSettings,
-  onOpenSecretNotes,
 }: SidebarProps) {
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(
     () => new Set(["Projects", "Daily"]),
@@ -140,7 +130,6 @@ export function Sidebar({
   };
 
   const startCreate = (kind: "note" | "folder", prefix = "") => {
-    onChangeTab("files");
     if (prefix) {
       setExpandedFolders((prev) => new Set(prev).add(prefix));
     }
@@ -166,11 +155,11 @@ export function Sidebar({
   };
 
   return (
-    <aside className="flex h-full w-64 shrink-0 flex-col border-r border-[#2a2a30] bg-[#161618]">
-      {/* Vault header & switcher */}
+    <aside className="flex h-full w-60 shrink-0 flex-col border-r border-white/[0.06] bg-[#161619] select-none">
+      {/* Vault header & switcher (clean full-width header; navigation lives in ActivityRail) */}
       <div
         ref={vaultMenuRef}
-        className="relative flex items-center justify-between gap-1 border-b border-[#25252b] px-2.5 py-2.5"
+        className="relative flex items-center justify-between gap-1 border-b border-white/[0.06] px-2.5 py-2"
       >
         <button
           type="button"
@@ -317,69 +306,6 @@ export function Sidebar({
             </div>
           </div>
         )}
-
-        <div className="flex shrink-0 items-center gap-0.5">
-          <button
-            type="button"
-            onClick={() => onChangeTab("files")}
-            title="Files"
-            className={`cursor-pointer rounded p-1.5 transition ${
-              sidebarTab === "files"
-                ? "bg-white/10 text-zinc-100"
-                : "text-zinc-500 hover:bg-white/5 hover:text-zinc-200"
-            }`}
-          >
-            <Files className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeTab("search")}
-            title="Search vault (Ctrl/Cmd+Shift+F)"
-            className={`cursor-pointer rounded p-1.5 transition ${
-              sidebarTab === "search"
-                ? "bg-white/10 text-zinc-100"
-                : "text-zinc-500 hover:bg-white/5 hover:text-zinc-200"
-            }`}
-          >
-            <Search className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeTab("tags")}
-            title="Tags"
-            className={`cursor-pointer rounded p-1.5 transition ${
-              sidebarTab === "tags"
-                ? "bg-white/10 text-zinc-100"
-                : "text-zinc-500 hover:bg-white/5 hover:text-zinc-200"
-            }`}
-          >
-            <Hash className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={onOpenSecretNotes}
-            title="Hidden Encrypted Notes (Ctrl/Cmd+Shift+H)"
-            className="cursor-pointer rounded p-1.5 text-zinc-500 transition hover:bg-white/5 hover:text-orange-300"
-          >
-            <EyeOff className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenSettings("backup")}
-            title="Backup & Restore"
-            className="cursor-pointer rounded p-1.5 text-zinc-500 transition hover:bg-white/5 hover:text-zinc-200"
-          >
-            <Archive className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenSettings("vaults")}
-            title="Settings (Ctrl/Cmd+,)"
-            className="cursor-pointer rounded p-1.5 text-zinc-500 transition hover:bg-white/5 hover:text-zinc-200"
-          >
-            <Settings className="h-3.5 w-3.5" />
-          </button>
-        </div>
       </div>
 
       {sidebarTab === "files" ? (

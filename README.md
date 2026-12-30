@@ -29,7 +29,7 @@
 
 ## Features
 
-- **Integrated Multi-Tab Split Terminal (`Ctrl/Cmd+\``) — Desktop:** Keep Notes, AI Memory (MCP), and a full Warp/iTerm2-style terminal in one window. Switch cleanly between **Notes**, **Split (Notes + Terminal)**, and full **Terminal** mode while PTY sessions stay alive in the background. Features top tabs (double-click to rename), quick presets (**Vault Shell**, **Home**, **Claude Code**, **Codex CLI**), recursive **vertical & horizontal split panes** with mouse-resizable dividers (double-click divider to reset 50/50), **real window transparency & native blur** (macOS Vibrancy / Windows Acrylic) with a live opacity slider (`35%–100%`), automatic system **monospace & Nerd Font detection**, 5 color themes, inline search (`Cmd+F`), and custom shell support.
+- **Integrated Multi-Tab Split Terminal (`Ctrl/Cmd+\``) — Desktop:** Keep Notes, AI Memory (MCP), and a full Warp/iTerm2-style terminal in one uncluttered window with a unified macOS overlay titlebar and slim Activity Rail. Switch cleanly between **Notes**, **Split (Notes + Terminal)**, and full **Terminal** mode (or set Terminal/Split as your **Default Startup View**) while PTY sessions stay alive in the background. Features top tabs (double-click to rename), quick presets (**Vault Shell**, **Home**, **Claude Code**, **Codex CLI**), recursive **vertical & horizontal split panes** with mouse-resizable dividers (double-click divider to reset 50/50), **right-click selection → Create Note** (choose a vault folder or 1-click Quick Create Note), **real window transparency & native blur** (macOS Vibrancy / Windows Acrylic) with a live opacity slider (`35%–100%`), searchable **installed monospace & Nerd Font picker** with live typeface preview, 5 color themes, inline search (`Cmd+F`), and custom shell support.
 - **Multiple Vaults & Per-Vault SSH Keys (`Ctrl/Cmd+Shift+V`):** Register and switch seamlessly between multiple local or cloned Markdown vaults (e.g. Personal, Work, Client), each with its own open tabs, pinned notes, Git sync schedule, and dedicated SSH private key (`IdentitiesOnly=yes` + `~/.ssh` key auto-discovery + built-in SSH connection tester + direct Git repository cloning).
 - **Self-Hosted Headless Web Server (`markvault-server` & Docker):** Run MarkVault without a desktop GUI (zero GTK/WebKit/X11 dependencies) as a single embedded Rust binary or Docker container (`amd64`/`arm64`) on a VPS, homelab, or Raspberry Pi — serving the full MarkVault Web UI, live SSE updates, browser backup download/upload, Argon2id `HttpOnly; SameSite=Strict` session authentication, and a centralized `/mcp` endpoint.
 - **Local Markdown Vault:** Open any local folder on disk; create, rename, organize, and delete notes & folders as plain `.md` files.
@@ -55,6 +55,7 @@
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl/Cmd + O` | Quick Switcher |
+| `Ctrl/Cmd + Shift + B` | Collapse / expand Vault Sidebar |
 | `Ctrl/Cmd + \`` | Toggle Integrated Terminal (`Shift+\`` for Split Notes + Terminal) |
 | `Cmd + T` *(Terminal)* | Open new terminal tab (`Ctrl+Shift+T` on Win/Linux) |
 | `Cmd + D` / `Cmd + Shift + D` *(Terminal)* | Split terminal pane vertically / horizontally |
@@ -81,10 +82,11 @@
 
 MarkVault Desktop includes a native PTY terminal (powered by Rust `portable-pty` + `xterm.js`) designed both for running CLI AI agents alongside your vault's AI Memory and as a daily multi-tab split terminal:
 
-- **Three Uncluttered Workspace Modes:** switch instantly between **Notes**, **Split (Notes + Terminal)** (with a mouse-draggable divider), and full **Terminal** via the top bar, status bar, or `Cmd/Ctrl + \``. All shells and running agents stay alive in the background whenever you switch views.
+- **Three Uncluttered Workspace Modes + Default Startup View:** switch instantly between **Notes**, **Split (Notes + Terminal)** (with a mouse-draggable divider and collapsible sidebar via `Cmd/Ctrl + Shift + B`), and full **Terminal** via the unified top bar or `Cmd/Ctrl + \``. Configure **Settings → Terminal → Default Startup View** to launch directly into **Terminal**, **Split**, or **Notes**. All shells and running agents stay alive in the background whenever you switch views.
 - **Top Tabs & Recursive Mouse-Resizable Splits:** open multiple tabs, rename any tab with a double-click, and split any pane vertically (`Cmd+D`) or horizontally (`Cmd+Shift+D`) as deep as you like — drag any divider with the mouse (double-click to reset 50/50) without resetting or interrupting running sessions.
+- **Right-Click Selection → Create Note:** highlight any command output or AI response in the terminal and right-click to **Create Note...** (auto-suggested title, choose Vault Root / any existing folder / new folder, optional code block fence, Create or Create & Open) or **Quick Create Note** in 1 click.
 - **Real Window Transparency & Native Blur:** adjust background opacity live (`35%–100%`) directly from the top bar popover or **Settings → Terminal**, with native OS frosted-glass blur (macOS Vibrancy / Windows Acrylic). Notes mode always stays crisp and opaque for comfortable reading.
-- **System Monospace & Nerd Fonts + Themes:** automatically scans installed monospace and Nerd Fonts on your system, plus font size, line height, scrollback, cursor style, custom shell path, and 5 color palettes (MarkVault Dark, Carbon, Tokyo Night, Catppuccin Mocha, Dracula).
+- **Visual Installed Font Picker & Themes:** searchable font picker showing only monospace & Nerd Fonts actually installed on your system with live typeface preview (plus `SF Mono` via `ui-monospace` on macOS), font size, line height, scrollback, cursor style, custom shell path, and 5 color palettes (MarkVault Dark, Carbon, Tokyo Night, Catppuccin Mocha, Dracula).
 - **AI Agent Presets:** launch **Claude Code (`claude`)**, **Codex CLI (`codex`)**, **Shell in Active Vault**, or **Shell in Home (~)** straight from the `+ ▾` tab menu with `MARKVAULT_VAULT_PATH` automatically exported.
 - **Desktop-Only by Design:** intentionally excluded from `markvault-server` so self-hosted web deployments never expose a remote shell over HTTP.
 

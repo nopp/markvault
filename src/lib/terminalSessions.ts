@@ -139,7 +139,7 @@ export function getOrCreateTerminalSession(
     scrollback: options.settings.scrollback,
     macOptionIsMeta: true,
     macOptionClickForcesSelection: true,
-    rightClickSelectsWord: true,
+    rightClickSelectsWord: false,
     theme: buildXtermTheme(options.settings.theme, options.transparent),
   });
 
@@ -267,6 +267,47 @@ export async function attachTerminalSession(
 
   if (!record.spawned) {
     record.spawned = true;
+
+    if (!isTauriRuntime()) {
+      // Browser demo/preview mode (for landing page screenshots)
+      if (record.initialCommand === "__demo_claude__") {
+        record.terminal.write(
+          [
+            "\x1b[38;5;208m◆\x1b[0m \x1b[1mClaude Code\x1b[0m  \x1b[90m·  MCP connected: markvault (R/W)\x1b[0m",
+            "",
+            "\x1b[1;37m>\x1b[0m Review AI-Memory notes and summarize Q4 priorities",
+            "",
+            "\x1b[38;5;114m●\x1b[0m \x1b[90mmarkvault:search_notes(query=\"Q4 Roadmap\")\x1b[0m",
+            "\x1b[38;5;114m●\x1b[0m \x1b[90mmarkvault:read_note(path=\"Projects/Q4 Roadmap.md\")\x1b[0m",
+            "",
+            "  \x1b[1mActive Priorities (synced from Vault):\x1b[0m",
+            "  \x1b[38;5;208m1.\x1b[0m Ship multi-tab split terminal with real vibrancy",
+            "  \x1b[38;5;208m2.\x1b[0m Keep plain Markdown + Git SSH sync zero-lock-in",
+            "  \x1b[38;5;208m3.\x1b[0m Right-click selection -> Create Note in vault",
+            "",
+            "\x1b[38;5;114m✓\x1b[0m Appended decision log to \x1b[36mAI-Memory/Architecture.md\x1b[0m",
+            "",
+            "\x1b[38;5;208m>\x1b[0m ",
+          ].join("\r\n"),
+        );
+      } else {
+        record.terminal.write(
+          [
+            "\x1b[38;5;208m~/PersonalVault\x1b[0m \x1b[32mmain\x1b[0m \x1b[90m❯\x1b[0m git status -sb",
+            "\x1b[32m## main...origin/main\x1b[0m",
+            " \x1b[33mM\x1b[0m AI-Memory/Architecture.md",
+            " \x1b[33mM\x1b[0m Welcome.md",
+            "",
+            "\x1b[38;5;208m~/PersonalVault\x1b[0m \x1b[32mmain\x1b[0m \x1b[90m❯\x1b[0m echo $MARKVAULT_VAULT_PATH",
+            "/Users/dev/PersonalVault",
+            "",
+            "\x1b[38;5;208m~/PersonalVault\x1b[0m \x1b[32mmain\x1b[0m \x1b[90m❯\x1b[0m ",
+          ].join("\r\n"),
+        );
+      }
+      return;
+    }
+
     await ensureTerminalEventListeners();
     if (record.disposed) return;
 
@@ -369,6 +410,12 @@ export function getTerminalSelection(paneId: string): string {
   return record.terminal.getSelection();
 }
 
+export function pasteToTerminalSession(paneId: string, text: string): void {
+  const record = sessionsByPane.get(paneId);
+  if (!record || record.disposed || !text) return;
+  record.terminal.paste(text);
+}
+
 export function applySettingsToAllTerminalSessions(
   settings: TerminalSettings,
   transparent: boolean,
@@ -376,16 +423,45 @@ export function applySettingsToAllTerminalSessions(
   const fontStack = buildTerminalFontStack(settings.fontFamily);
   const theme = buildXtermTheme(settings.theme, transparent);
 
-  for (const [paneId, record] of sessionsByPane.entries()) {
-    if (record.disposed) continue;
-    record.terminal.options.fontFamily = fontStack;
-    record.terminal.options.fontSize = settings.fontSize;
-    record.terminal.options.lineHeight = settings.lineHeight;
-    record.terminal.options.cursorStyle = settings.cursorStyle;
-    record.terminal.options.cursorBlink = settings.cursorBlink;
-    record.terminal.options.scrollback = settings.scrollback;
-    record.terminal.options.theme = theme;
-    fitTerminalSession(paneId);
+  const applyNow = () => {
+    for (const [paneId, record] of sessionsByPane.entries()) {
+      if (record.disposed) continue;
+      record.terminal.options.fontFamily = fontStack;
+      record.terminal.options.fontSize = settings.fontSize;
+      record.terminal.options.lineHeight = settings.lineHeight;
+      record.terminal.options.cursorStyle = settings.cursorStyle;
+      record.terminal.options.cursorBlink = settings.cursorBlink;
+      record.terminal.options.scrollback = settings.scrollback;
+      record.terminal.options.theme = theme;
+      try {
+        record.terminal.clearTextureAtlas();
+      } catch {
+        // ignore
+      }
+      fitTerminalSession(paneId);
+      if (record.opened && record.terminal.rows > 0) {
+        try {
+          record.terminal.refresh(0, record.terminal.rows - 1);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  };
+
+  applyNow();
+
+  // Trigger webview font loading for newly chosen system fonts, then re-measure & refresh
+  if (typeof document !== "undefined" && document.fonts?.load) {
+    const cleaned = settings.fontFamily.trim().replace(/^["']|["']$/g, "");
+    if (cleaned && cleaned.toLowerCase() !== "sf mono") {
+      void document.fonts
+        .load(`${settings.fontSize}px "${cleaned}"`)
+        .then(() => {
+          requestAnimationFrame(applyNow);
+        })
+        .catch(() => {});
+    }
   }
 }
 

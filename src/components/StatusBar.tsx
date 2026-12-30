@@ -1,20 +1,13 @@
 import {
   AlertTriangle,
   CheckCircle2,
-  EyeOff,
   GitBranch,
   KeyRound,
-  Lock,
-  Plug,
   RefreshCw,
-  Settings,
-  Terminal,
 } from "lucide-react";
 import type {
   EditorMode,
   GitStatus,
-  LockStatus,
-  McpStatus,
   VaultEntryInfo,
   VaultSettings,
   WorkspaceView,
@@ -28,20 +21,13 @@ interface StatusBarProps {
   syncing: boolean;
   lastSyncText: string | null;
   settings: VaultSettings;
-  lockStatus: LockStatus;
-  mcpStatus: McpStatus | null;
   activeContent: string | null;
   mode: EditorMode;
-  terminalAvailable: boolean;
   workspaceView: WorkspaceView;
-  terminalPaneCount: number;
   translucent?: boolean;
-  onToggleTerminal: () => void;
   onSyncNow: () => void;
   onOpenGitModal: () => void;
   onOpenSettings: (tab?: SettingsTab) => void;
-  onOpenSecretNotes: () => void;
-  onLockNow: () => void;
 }
 
 export function StatusBar({
@@ -50,20 +36,13 @@ export function StatusBar({
   syncing,
   lastSyncText,
   settings,
-  lockStatus,
-  mcpStatus,
   activeContent,
   mode,
-  terminalAvailable,
   workspaceView,
-  terminalPaneCount,
   translucent = false,
-  onToggleTerminal,
   onSyncNow,
   onOpenGitModal,
   onOpenSettings,
-  onOpenSecretNotes,
-  onLockNow,
 }: StatusBarProps) {
   const words = activeContent
     ? activeContent.trim().split(/\s+/).filter(Boolean).length
@@ -79,30 +58,30 @@ export function StatusBar({
 
   return (
     <footer
-      className={`flex h-7 shrink-0 items-center justify-between border-t px-3 text-[11px] text-zinc-400 select-none ${
+      className={`flex h-6 shrink-0 items-center justify-between border-t px-3 text-[11px] text-zinc-500 select-none ${
         translucent
-          ? "border-white/[0.08] bg-[#141418]/80 backdrop-blur-md"
-          : "border-[#2a2a30] bg-[#161618]"
+          ? "border-white/[0.06] bg-black/25 backdrop-blur-md"
+          : "border-white/[0.06] bg-[#131316]"
       }`}
     >
       {/* Left: Git status & sync */}
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-2">
         <button
           type="button"
           onClick={onOpenGitModal}
-          className={`flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-0.5 transition hover:bg-white/10 ${
+          className={`flex cursor-pointer items-center gap-1.5 rounded px-1.5 py-0.5 transition hover:bg-white/[0.07] ${
             hasConflict
               ? "bg-amber-500/20 text-amber-300"
               : git?.isRepo
                 ? "text-zinc-300"
                 : "text-zinc-500"
           }`}
-          title="Open Git Sync settings & history (Ctrl/Cmd+G)"
+          title="Git Sync & History (Cmd/Ctrl+G)"
         >
           {hasConflict ? (
             <AlertTriangle className="h-3 w-3 text-amber-400" />
           ) : (
-            <GitBranch className="h-3 w-3 text-orange-400" />
+            <GitBranch className="h-3 w-3 text-orange-400/90" />
           )}
           <span>
             {!git
@@ -110,12 +89,12 @@ export function StatusBar({
               : !git.gitAvailable
                 ? "Git missing"
                 : !git.isRepo
-                  ? "Git: Not initialized"
+                  ? "No Git repo"
                   : git.branch}
           </span>
 
           {git?.isRepo && dirtyCount > 0 && !hasConflict && (
-            <span className="rounded bg-orange-500/25 px-1 text-[10px] text-orange-200">
+            <span className="rounded bg-orange-500/20 px-1 text-[10px] text-orange-200">
               {dirtyCount}
             </span>
           )}
@@ -126,7 +105,7 @@ export function StatusBar({
             </span>
           )}
           {hasConflict && (
-            <span className="font-semibold text-amber-300">Conflict!</span>
+            <span className="font-semibold text-amber-300">Conflict</span>
           )}
         </button>
 
@@ -135,16 +114,16 @@ export function StatusBar({
             type="button"
             onClick={() => onOpenSettings("vaults")}
             title={`SSH key for this vault: ${activeVault?.sshKeyPath ?? git?.sshKeyPath}`}
-            className="hidden cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] text-zinc-400 transition hover:bg-white/10 hover:text-orange-200 lg:inline-flex"
+            className="hidden cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] text-zinc-500 transition hover:bg-white/[0.07] hover:text-zinc-200 lg:inline-flex"
           >
             <KeyRound
               className={`h-2.5 w-2.5 ${
                 activeVault?.sshKeyExists === false
                   ? "text-amber-400"
-                  : "text-orange-400/80"
+                  : "text-orange-400/75"
               }`}
             />
-            <span className="max-w-[140px] truncate">{activeKeyName}</span>
+            <span className="max-w-[130px] truncate">{activeKeyName}</span>
           </button>
         )}
 
@@ -153,8 +132,8 @@ export function StatusBar({
             type="button"
             disabled={syncing}
             onClick={onSyncNow}
-            title="Sync with Git now (Ctrl/Cmd+Shift+S)"
-            className="flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-zinc-300 transition hover:bg-white/10 disabled:opacity-50"
+            title="Sync with Git now (Cmd/Ctrl+Shift+S)"
+            className="flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-zinc-400 transition hover:bg-white/[0.07] hover:text-zinc-100 disabled:opacity-50"
           >
             <RefreshCw
               className={`h-3 w-3 ${syncing ? "animate-spin text-orange-400" : ""}`}
@@ -165,8 +144,8 @@ export function StatusBar({
 
         {lastSyncText && (
           <span className="hidden items-center gap-1 text-zinc-500 sm:inline-flex">
-            <CheckCircle2 className="h-3 w-3 text-emerald-500/80" />
-            <span className="max-w-[260px] truncate">{lastSyncText}</span>
+            <CheckCircle2 className="h-3 w-3 text-emerald-500/75" />
+            <span className="max-w-[240px] truncate">{lastSyncText}</span>
           </span>
         )}
 
@@ -175,9 +154,9 @@ export function StatusBar({
             type="button"
             onClick={() => onOpenSettings("sync")}
             title="Configure scheduled sync"
-            className="hidden cursor-pointer rounded px-1.5 py-0.5 text-[10px] text-zinc-400 transition hover:bg-white/10 hover:text-zinc-200 md:inline"
+            className="hidden cursor-pointer rounded px-1.5 py-0.5 text-[10px] text-zinc-500 transition hover:bg-white/[0.07] hover:text-zinc-200 md:inline"
           >
-            Auto:{" "}
+            Auto{" "}
             {settings.autoSyncIntervalMinutes === 60
               ? "1h"
               : `${settings.autoSyncIntervalMinutes}m`}
@@ -185,90 +164,22 @@ export function StatusBar({
         )}
       </div>
 
-      {/* Right: Note stats, mode, terminal, mcp, lock, settings & version */}
-      <div className="flex items-center gap-2.5 text-zinc-500">
+      {/* Right: Quiet document stats & version */}
+      <div className="flex items-center gap-3 text-zinc-500">
         {activeContent !== null && workspaceView !== "terminal" && (
           <>
             <span>{words} words</span>
-            <span>{chars} chars</span>
-            <span className="capitalize text-zinc-400">
+            <span className="hidden sm:inline">{chars} chars</span>
+            <span className="text-zinc-400">
               {mode === "live"
-                ? "Live Preview"
+                ? "Live"
                 : mode === "source"
                   ? "Source"
-                  : "Reading"}
+                  : "Read"}
             </span>
           </>
         )}
-        {terminalAvailable && (
-          <button
-            type="button"
-            onClick={onToggleTerminal}
-            title="Toggle Integrated Terminal (Cmd/Ctrl+`)"
-            className={`flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 transition hover:bg-white/10 ${
-              workspaceView !== "notes"
-                ? "bg-orange-500/20 text-orange-200"
-                : "text-zinc-400 hover:text-zinc-100"
-            }`}
-          >
-            <Terminal className="h-3 w-3" />
-            <span className="text-[10.5px]">Terminal</span>
-            {terminalPaneCount > 0 && (
-              <span className="rounded bg-orange-500/25 px-1 font-mono text-[9.5px] text-orange-200">
-                {terminalPaneCount}
-              </span>
-            )}
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => onOpenSettings("mcp")}
-          title={
-            mcpStatus?.running
-              ? `MCP Server active (${mcpStatus.allowWrite ? "Read & Write, no delete" : "Read-Only"}) on ${mcpStatus.endpoint}`
-              : "Configure MCP Server for AI assistants"
-          }
-          className={`flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 transition hover:bg-white/10 ${
-            mcpStatus?.running
-              ? "text-emerald-300"
-              : "text-zinc-400 hover:text-zinc-100"
-          }`}
-        >
-          <Plug className="h-3 w-3" />
-          <span className="text-[10.5px]">
-            {mcpStatus?.running && mcpStatus.allowWrite ? "MCP R/W" : "MCP"}
-          </span>
-          {mcpStatus?.running && (
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={onOpenSecretNotes}
-          title="Hidden Encrypted Notes (Ctrl/Cmd+Shift+H)"
-          className="cursor-pointer rounded p-0.5 text-zinc-400 hover:bg-white/10 hover:text-orange-300"
-        >
-          <EyeOff className="h-3 w-3" />
-        </button>
-        {lockStatus.enabled && (
-          <button
-            type="button"
-            onClick={onLockNow}
-            title="Lock MarkVault (Ctrl/Cmd+L)"
-            className="cursor-pointer rounded p-0.5 text-zinc-400 hover:bg-white/10 hover:text-orange-300"
-          >
-            <Lock className="h-3 w-3" />
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => onOpenSettings()}
-          title="Settings: Sync Schedule, Backup/Restore, Security (Ctrl/Cmd+,)"
-          className="cursor-pointer rounded p-0.5 text-zinc-400 hover:bg-white/10 hover:text-zinc-100"
-        >
-          <Settings className="h-3 w-3" />
-        </button>
-        <span className="font-mono text-[10px] text-zinc-500" title="MarkVault version">
+        <span className="font-mono text-[10px] text-zinc-600" title="MarkVault version">
           v{__APP_VERSION__}
         </span>
       </div>

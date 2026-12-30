@@ -7,6 +7,7 @@ import {
   fitTerminalSession,
   focusTerminalSession,
   getOrCreateTerminalSession,
+  getTerminalSelection,
   restartTerminalSession,
   type TerminalSessionCallbacks,
 } from "../lib/terminalSessions";
@@ -25,6 +26,12 @@ interface TerminalPaneProps {
   onTitleChange: (paneId: string, title: string) => void;
   onExit: (paneId: string, exitCode: number | null) => void;
   onRestarted: (paneId: string) => void;
+  onContextMenu: (
+    paneId: string,
+    clientX: number,
+    clientY: number,
+    selection: string,
+  ) => void;
   onAppShortcut: (e: KeyboardEvent) => boolean;
 }
 
@@ -42,6 +49,7 @@ export function TerminalPane({
   onTitleChange,
   onExit,
   onRestarted,
+  onContextMenu,
   onAppShortcut,
 }: TerminalPaneProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -207,7 +215,16 @@ export function TerminalPane({
         </div>
       )}
 
-      <div className="relative min-h-0 flex-1 overflow-hidden p-2">
+      <div
+        className="relative min-h-0 flex-1 overflow-hidden p-2"
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onFocus(pane.paneId);
+          const selection = getTerminalSelection(pane.paneId);
+          onContextMenu(pane.paneId, e.clientX, e.clientY, selection);
+        }}
+      >
         <div
           ref={containerRef}
           className="h-full w-full overflow-hidden"

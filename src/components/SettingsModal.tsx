@@ -43,12 +43,13 @@ import type {
   TerminalThemeId,
   VaultEntryInfo,
   VaultSettings,
+  WorkspaceView,
 } from "../types";
 import {
-  CURATED_TERMINAL_FONTS,
   DEFAULT_TERMINAL_SETTINGS,
   TERMINAL_THEMES,
 } from "../lib/terminalThemes";
+import { TerminalFontPicker } from "./TerminalFontPicker";
 import {
   backupVault,
   configureMcpAgent,
@@ -617,7 +618,7 @@ export function SettingsModal({
       onMouseDown={onClose}
     >
       <div
-        className="flex max-h-[86vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#34343d] bg-[#1e1e24] shadow-2xl"
+        className="flex max-h-[86vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-[#34343d] bg-[#1e1e24] shadow-2xl"
         onMouseDown={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -2136,6 +2137,46 @@ export function SettingsModal({
                   </button>
                 </div>
 
+                {/* Startup View (Default View when opening MarkVault) */}
+                <div className="space-y-2.5 rounded-lg border border-[#2c2c34] bg-[#18181d] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-semibold text-zinc-200">
+                        Default Startup View
+                      </div>
+                      <div className="text-[11px] text-zinc-400">
+                        Choose whether MarkVault opens directly in <strong>Terminal</strong>, <strong>Split</strong> (Notes + Terminal), or <strong>Notes</strong> on launch.
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex rounded-lg border border-[#32323c] bg-[#121216] p-0.5 text-xs">
+                    {(
+                      [
+                        { id: "notes", label: "Notes" },
+                        { id: "split", label: "Split (Notes + Terminal)" },
+                        { id: "terminal", label: "Terminal (Default)" },
+                      ] as Array<{ id: WorkspaceView; label: string }>
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          onUpdateTerminalSettings({
+                            defaultStartupView: opt.id,
+                          })
+                        }
+                        className={`flex-1 cursor-pointer rounded py-1.5 font-medium transition ${
+                          terminalSettings.defaultStartupView === opt.id
+                            ? "bg-orange-500/30 text-orange-200"
+                            : "text-zinc-400 hover:text-zinc-200"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 {/* Transparency & Vibrancy */}
                 <div className="space-y-3 rounded-lg border border-[#2c2c34] bg-[#18181d] p-4">
                   <div className="flex items-center justify-between">
@@ -2192,34 +2233,14 @@ export function SettingsModal({
                 {/* Typography */}
                 <div className="grid grid-cols-1 gap-3 rounded-lg border border-[#2c2c34] bg-[#18181d] p-4 sm:grid-cols-3">
                   <div className="sm:col-span-3">
-                    <label className="mb-1 block text-xs font-semibold text-zinc-200">
-                      Font Family{" "}
-                      <span className="font-normal text-zinc-500">
-                        ({systemFonts.length} system monospace fonts detected)
-                      </span>
-                    </label>
-                    <select
+                    <TerminalFontPicker
                       value={terminalSettings.fontFamily}
-                      onChange={(e) =>
-                        onUpdateTerminalSettings({ fontFamily: e.target.value })
+                      systemFonts={systemFonts}
+                      fontSize={terminalSettings.fontSize}
+                      onChange={(fontFamily) =>
+                        onUpdateTerminalSettings({ fontFamily })
                       }
-                      className="w-full cursor-pointer rounded-lg border border-[#32323c] bg-[#121216] px-3 py-2 text-xs text-zinc-100 outline-none focus:border-orange-500"
-                    >
-                      {Array.from(
-                        new Set([
-                          terminalSettings.fontFamily,
-                          ...systemFonts,
-                          ...CURATED_TERMINAL_FONTS,
-                        ]),
-                      )
-                        .filter(Boolean)
-                        .sort((a, b) => a.localeCompare(b))
-                        .map((font) => (
-                          <option key={font} value={font}>
-                            {font}
-                          </option>
-                        ))}
-                    </select>
+                    />
                   </div>
 
                   <div>

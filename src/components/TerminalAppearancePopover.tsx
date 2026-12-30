@@ -1,5 +1,4 @@
-import { useMemo } from "react";
-import { Minus, Plus, RotateCcw, Sparkles, Type } from "lucide-react";
+import { Minus, Plus, RotateCcw, Sparkles } from "lucide-react";
 import type {
   TerminalCursorStyle,
   TerminalCwdMode,
@@ -7,15 +6,16 @@ import type {
   TerminalThemeId,
 } from "../types";
 import {
-  CURATED_TERMINAL_FONTS,
   DEFAULT_TERMINAL_SETTINGS,
   TERMINAL_THEMES,
 } from "../lib/terminalThemes";
+import { TerminalFontPicker } from "./TerminalFontPicker";
 
 interface TerminalAppearancePopoverProps {
   settings: TerminalSettings;
   systemFonts: string[];
   vibrancySupported: boolean;
+  topOffsetClass?: string;
   onChange: (patch: Partial<TerminalSettings>) => void;
   onClose: () => void;
 }
@@ -31,22 +31,15 @@ export function TerminalAppearancePopover({
   settings,
   systemFonts,
   vibrancySupported,
+  topOffsetClass = "top-11",
   onChange,
   onClose,
 }: TerminalAppearancePopoverProps) {
-  const fontOptions = useMemo(() => {
-    const merged = new Set<string>();
-    if (settings.fontFamily.trim()) merged.add(settings.fontFamily.trim());
-    for (const f of systemFonts) merged.add(f);
-    for (const f of CURATED_TERMINAL_FONTS) merged.add(f);
-    return Array.from(merged).sort((a, b) => a.localeCompare(b));
-  }, [systemFonts, settings.fontFamily]);
-
   const opacityPct = Math.round(settings.opacity * 100);
 
   return (
     <div
-      className="absolute top-11 right-2 z-50 w-80 rounded-xl border border-[#34343e] bg-[#18181d]/95 p-3.5 text-xs text-zinc-200 shadow-2xl backdrop-blur-xl"
+      className={`fixed ${topOffsetClass} right-2 z-50 w-80 rounded-xl border border-[#34343e] bg-[#18181d]/95 p-3.5 text-xs text-zinc-200 shadow-2xl backdrop-blur-xl`}
       onMouseDown={(e) => e.stopPropagation()}
     >
       <div className="mb-3 flex items-center justify-between">
@@ -134,28 +127,12 @@ export function TerminalAppearancePopover({
         )}
 
         {/* Font Family */}
-        <div>
-          <label className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-zinc-300">
-            <Type className="h-3 w-3 text-zinc-400" />
-            <span>Font Family</span>
-            {systemFonts.length > 0 && (
-              <span className="ml-auto text-[10px] text-zinc-500">
-                {systemFonts.length} system fonts
-              </span>
-            )}
-          </label>
-          <select
-            value={settings.fontFamily}
-            onChange={(e) => onChange({ fontFamily: e.target.value })}
-            className="w-full cursor-pointer rounded-lg border border-[#30303a] bg-[#121216] px-2.5 py-1.5 text-xs text-zinc-100 outline-none focus:border-orange-500"
-          >
-            {fontOptions.map((font) => (
-              <option key={font} value={font}>
-                {font}
-              </option>
-            ))}
-          </select>
-        </div>
+        <TerminalFontPicker
+          value={settings.fontFamily}
+          systemFonts={systemFonts}
+          fontSize={settings.fontSize}
+          onChange={(fontFamily) => onChange({ fontFamily })}
+        />
 
         {/* Font Size & Line Height */}
         <div className="grid grid-cols-2 gap-2.5">

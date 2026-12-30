@@ -158,22 +158,17 @@ export const TERMINAL_THEMES: Record<TerminalThemeId, TerminalThemePreset> = {
   },
 };
 
-export const CURATED_TERMINAL_FONTS = [
-  "JetBrains Mono",
-  "MesloLGS NF",
-  "Fira Code",
+export const FALLBACK_TERMINAL_FONTS = [
   "SF Mono",
-  "Geist Mono",
-  "Cascadia Code",
-  "Hack",
   "Menlo",
   "Monaco",
+  "Courier New",
   "Consolas",
-  "Iosevka",
+  "monospace",
 ];
 
 export const DEFAULT_TERMINAL_SETTINGS: TerminalSettings = {
-  fontFamily: "JetBrains Mono",
+  fontFamily: "SF Mono",
   fontSize: 13.5,
   lineHeight: 1.28,
   opacity: 0.88,
@@ -183,6 +178,7 @@ export const DEFAULT_TERMINAL_SETTINGS: TerminalSettings = {
   cursorBlink: true,
   scrollback: 5000,
   defaultCwdMode: "vault",
+  defaultStartupView: "notes",
   customShell: "",
 };
 
@@ -237,6 +233,12 @@ export function loadTerminalSettings(): TerminalSettings {
         parsed.defaultCwdMode === "home" || parsed.defaultCwdMode === "vault"
           ? parsed.defaultCwdMode
           : DEFAULT_TERMINAL_SETTINGS.defaultCwdMode,
+      defaultStartupView:
+        parsed.defaultStartupView === "notes" ||
+        parsed.defaultStartupView === "terminal" ||
+        parsed.defaultStartupView === "split"
+          ? parsed.defaultStartupView
+          : DEFAULT_TERMINAL_SETTINGS.defaultStartupView,
       customShell:
         typeof parsed.customShell === "string" ? parsed.customShell : "",
     };
@@ -267,10 +269,30 @@ export function hexToRgba(hex: string, alpha: number): string {
 
 export function buildTerminalFontStack(primaryFont: string): string {
   const cleaned = primaryFont.trim().replace(/^["']|["']$/g, "");
-  const fallback =
-    '"JetBrains Mono", "SF Mono", "Menlo", "Monaco", "Cascadia Code", "Fira Code", ui-monospace, monospace';
+  const fallback = "ui-monospace, Menlo, Consolas, monospace";
   if (!cleaned) return fallback;
+
+  const lower = cleaned.toLowerCase();
+  // On macOS WKWebView/Safari, Apple's SF Mono is only exposed via `ui-monospace`
+  if (lower === "sf mono" || lower === "sfmono" || lower === "system monospace") {
+    return `ui-monospace, "SFMono-Regular", "SF Mono", Menlo, monospace`;
+  }
+  if (lower === "monospace" || lower === "ui-monospace") {
+    return cleaned;
+  }
   return `"${cleaned}", ${fallback}`;
+}
+
+export function resolveAvailableTerminalFonts(
+  systemFonts: string[],
+  currentFont: string,
+): string[] {
+  const source =
+    systemFonts.length > 0 ? systemFonts : FALLBACK_TERMINAL_FONTS;
+  const set = new Set<string>(source);
+  const trimmed = currentFont.trim();
+  if (trimmed) set.add(trimmed);
+  return Array.from(set).sort((a, b) => a.localeCompare(b));
 }
 
 export function buildXtermTheme(

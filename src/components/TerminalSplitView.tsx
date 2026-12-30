@@ -22,6 +22,12 @@ interface TerminalSplitViewProps {
   onPaneTitleChange: (paneId: string, title: string) => void;
   onPaneExit: (paneId: string, exitCode: number | null) => void;
   onPaneRestarted: (paneId: string) => void;
+  onPaneContextMenu: (
+    paneId: string,
+    clientX: number,
+    clientY: number,
+    selection: string,
+  ) => void;
   onAppShortcut: (e: KeyboardEvent) => boolean;
 }
 
@@ -40,6 +46,7 @@ export function TerminalSplitView({
   onPaneTitleChange,
   onPaneExit,
   onPaneRestarted,
+  onPaneContextMenu,
   onAppShortcut,
 }: TerminalSplitViewProps) {
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
@@ -61,6 +68,7 @@ export function TerminalSplitView({
         onTitleChange={onPaneTitleChange}
         onExit={onPaneExit}
         onRestarted={onPaneRestarted}
+        onContextMenu={onPaneContextMenu}
         onAppShortcut={onAppShortcut}
       />
     );
@@ -138,6 +146,7 @@ export function TerminalSplitView({
           onPaneTitleChange={onPaneTitleChange}
           onPaneExit={onPaneExit}
           onPaneRestarted={onPaneRestarted}
+          onPaneContextMenu={onPaneContextMenu}
           onAppShortcut={onAppShortcut}
         />
       </div>
@@ -181,6 +190,7 @@ export function TerminalSplitView({
           onPaneTitleChange={onPaneTitleChange}
           onPaneExit={onPaneExit}
           onPaneRestarted={onPaneRestarted}
+          onPaneContextMenu={onPaneContextMenu}
           onAppShortcut={onAppShortcut}
         />
       </div>

@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ClipboardPaste,
   Columns2,
-  FileText,
+  Copy,
+  Eraser,
+  FilePlus,
   FolderOpen,
   Home,
-  PanelLeft,
   Plus,
   Rows2,
   Search,
@@ -15,6 +18,7 @@ import {
   Sparkles,
   Terminal as TerminalIcon,
   X,
+  Zap,
 } from "lucide-react";
 import type {
   TerminalEnvironmentInfo,
@@ -42,22 +46,39 @@ import {
   destroyTerminalSession,
   fitAllVisibleTerminalSessions,
   focusTerminalSession,
+  pasteToTerminalSession,
   searchTerminalSession,
 } from "../lib/terminalSessions";
 import { hexToRgba, TERMINAL_THEMES } from "../lib/terminalThemes";
+import { isTauriRuntime } from "../lib/api";
+import {
+  CreateNoteFromTerminalModal,
+  formatTerminalSelectionAsNote,
+  suggestNoteTitleFromSelection,
+} from "./CreateNoteFromTerminalModal";
 import { TerminalAppearancePopover } from "./TerminalAppearancePopover";
 import { TerminalSplitView } from "./TerminalSplitView";
+
+const STORAGE_TERMINAL_NOTE_FOLDER = "markvault:terminal:noteFolder";
 
 interface TerminalWorkspaceProps {
   visible: boolean;
   workspaceView: WorkspaceView;
+  topBarPortalEl: HTMLDivElement | null;
   vaultPath: string | null;
+  vaultFolders: string[];
   settings: TerminalSettings;
   envInfo: TerminalEnvironmentInfo | null;
   systemFonts: string[];
   onChangeWorkspaceView: (view: WorkspaceView) => void;
   onUpdateSettings: (patch: Partial<TerminalSettings>) => void;
   onPaneCountChange: (count: number) => void;
+  onCreateNoteFromTerminal: (options: {
+    title: string;
+    folder: string;
+    content: string;
+    openAfter: boolean;
+  }) => Promise<void>;
 }
 
 function isMacPlatform(): boolean {
@@ -68,25 +89,49 @@ function isMacPlatform(): boolean {
 export function TerminalWorkspace({
   visible,
   workspaceView,
+  topBarPortalEl,
   vaultPath,
+  vaultFolders,
   settings,
   envInfo,
   systemFonts,
   onChangeWorkspaceView,
   onUpdateSettings,
   onPaneCountChange,
+  onCreateNoteFromTerminal,
 }: TerminalWorkspaceProps) {
   const [tabs, setTabs] = useState<TerminalTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
-  const [newTabMenuOpen, setNewTabMenuOpen] = useState(false);
+  const [newTabMenuPos, setNewTabMenuPos] = useState<{
+    left: number;
+    top: number;
+  } | null>(null);
   const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [contextMenu, setContextMenu] = useState<{
+    tabId: string;
+    paneId: string;
+    x: number;
+    y: number;
+    selection: string;
+  } | null>(null);
+  const [createNoteSelection, setCreateNoteSelection] = useState<string | null>(
+    null,
+  );
+  const [lastNoteFolder, setLastNoteFolder] = useState<string>(() => {
+    try {
+      return localStorage.getItem(STORAGE_TERMINAL_NOTE_FOLDER) ?? "";
+    } catch {
+      return "";
+    }
+  });
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const newTabMenuRef = useRef<HTMLDivElement | null>(null);
   const appearanceRef = useRef<HTMLDivElement | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement | null>(null);
 
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
@@ -127,16 +172,46 @@ export function TerminalWorkspace({
       });
       setTabs((prev) => [...prev, tab]);
       setActiveTabId(tab.id);
-      setNewTabMenuOpen(false);
+      setNewTabMenuPos(null);
     },
     [defaultCwd, settings.customShell],
   );
 
   useEffect(() => {
     if (visible && tabs.length === 0) {
+      if (!isTauriRuntime()) {
+        const p1 = createLeafPane({
+          title: "claude — ~/PersonalVault",
+          cwd: defaultCwd,
+          initialCommand: "__demo_claude__",
+        });
+        const p2 = createLeafPane({
+          title: "zsh — ~/PersonalVault",
+          cwd: defaultCwd,
+          initialCommand: "__demo_shell__",
+        });
+        const mainTab: TerminalTab = {
+          id: "demo-tab-1",
+          title: "Claude Code",
+          root:
+            workspaceView === "terminal"
+              ? splitPane(p1, p1.paneId, "vertical", p2, "demo-split-1")
+              : splitPane(p1, p1.paneId, "horizontal", p2, "demo-split-1"),
+          activePaneId: p1.paneId,
+        };
+        const secondTab = createTerminalTab({
+          id: "demo-tab-2",
+          title: "Vault Shell",
+          cwd: defaultCwd,
+          initialCommand: "__demo_shell__",
+        });
+        setTabs([mainTab, secondTab]);
+        setActiveTabId(mainTab.id);
+        return;
+      }
       createNewTab();
     }
-  }, [visible, tabs.length, createNewTab]);
+  }, [visible, tabs.length, createNewTab, defaultCwd, workspaceView]);
 
   // Apply live appearance updates to all active xterm sessions
   useEffect(() => {
@@ -155,16 +230,16 @@ export function TerminalWorkspace({
     return () => cancelAnimationFrame(raf);
   }, [visible, workspaceView, activeTab?.id, activeTab?.activePaneId]);
 
-  // Close popovers on outside click
+  // Close popovers & context menu on outside click
   useEffect(() => {
-    if (!newTabMenuOpen && !appearanceOpen) return;
+    if (!newTabMenuPos && !appearanceOpen && !contextMenu) return;
     const onMouseDown = (e: MouseEvent) => {
       if (
-        newTabMenuOpen &&
+        newTabMenuPos &&
         newTabMenuRef.current &&
         !newTabMenuRef.current.contains(e.target as Node)
       ) {
-        setNewTabMenuOpen(false);
+        setNewTabMenuPos(null);
       }
       if (
         appearanceOpen &&
@@ -173,10 +248,74 @@ export function TerminalWorkspace({
       ) {
         setAppearanceOpen(false);
       }
+      if (
+        contextMenu &&
+        contextMenuRef.current &&
+        !contextMenuRef.current.contains(e.target as Node)
+      ) {
+        setContextMenu(null);
+      }
+    };
+    const onBlur = () => {
+      setContextMenu(null);
+      setNewTabMenuPos(null);
     };
     window.addEventListener("mousedown", onMouseDown);
-    return () => window.removeEventListener("mousedown", onMouseDown);
-  }, [newTabMenuOpen, appearanceOpen]);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [newTabMenuPos, appearanceOpen, contextMenu]);
+
+  const handleOpenPaneContextMenu = useCallback(
+    (tabId: string, paneId: string, clientX: number, clientY: number, selection: string) => {
+      const menuW = 240;
+      const menuH = selection.trim() ? 270 : 195;
+      const clampedX = Math.max(8, Math.min(clientX, window.innerWidth - menuW - 8));
+      const clampedY = Math.max(8, Math.min(clientY, window.innerHeight - menuH - 8));
+      setContextMenu({ tabId, paneId, x: clampedX, y: clampedY, selection });
+    },
+    [],
+  );
+
+  const handleCommitCreateNote = useCallback(
+    async (opts: {
+      title: string;
+      folder: string;
+      content: string;
+      openAfter: boolean;
+    }) => {
+      setLastNoteFolder(opts.folder);
+      try {
+        localStorage.setItem(STORAGE_TERMINAL_NOTE_FOLDER, opts.folder);
+      } catch {
+        // ignore
+      }
+      await onCreateNoteFromTerminal(opts);
+    },
+    [onCreateNoteFromTerminal],
+  );
+
+  const handleQuickCreateNote = useCallback(
+    (selection: string) => {
+      const trimmed = selection.trim();
+      if (!trimmed) return;
+      const title = suggestNoteTitleFromSelection(trimmed);
+      const content = formatTerminalSelectionAsNote(title, trimmed, false, "");
+      const folder =
+        lastNoteFolder && vaultFolders.includes(lastNoteFolder)
+          ? lastNoteFolder
+          : "";
+      void handleCommitCreateNote({
+        title,
+        folder,
+        content,
+        openAfter: false,
+      });
+    },
+    [lastNoteFolder, vaultFolders, handleCommitCreateNote],
+  );
 
   const handleCloseTab = useCallback((tabId: string) => {
     const target = tabsRef.current.find((t) => t.id === tabId);
@@ -460,6 +599,10 @@ export function TerminalWorkspace({
   useEffect(() => {
     if (!visible) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && contextMenu) {
+        setContextMenu(null);
+        return;
+      }
       if (e.key === "Escape" && searchOpen) {
         setSearchOpen(false);
         if (activeTab) {
@@ -468,8 +611,9 @@ export function TerminalWorkspace({
         }
         return;
       }
-      // If event originated inside xterm, xterm's custom key handler already handled it
+      // If event originated inside xterm or create-note modal, don't hijack
       const target = e.target as HTMLElement | null;
+      if (createNoteSelection !== null) return;
       if (target?.closest(".xterm")) return;
       // Only handle global terminal shortcuts when in full Terminal mode or focused inside terminal root
       if (workspaceView === "terminal" || target?.closest("[data-mv-terminal-root]")) {
@@ -478,12 +622,306 @@ export function TerminalWorkspace({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [visible, searchOpen, activeTab, workspaceView, handleTerminalShortcut]);
+  }, [
+    visible,
+    contextMenu,
+    searchOpen,
+    createNoteSelection,
+    activeTab,
+    workspaceView,
+    handleTerminalShortcut,
+  ]);
 
   const terminalBgColor = hexToRgba(themePreset.baseHex, settings.opacity);
   const chromeBgColor = hexToRgba(
     themePreset.chromeHex,
-    Math.min(1, settings.opacity + 0.08),
+    Math.min(1, settings.opacity + 0.06),
+  );
+  const portalHeaderToTopBar =
+    workspaceView === "terminal" && Boolean(topBarPortalEl);
+
+  const tabStripContent = (
+    <div
+      className={
+        portalHeaderToTopBar
+          ? "flex h-full min-w-0 flex-1 items-center justify-between gap-2 select-none"
+          : "relative flex h-9 shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] px-2 select-none"
+      }
+      style={portalHeaderToTopBar ? undefined : { backgroundColor: chromeBgColor }}
+    >
+      {/* Tabs + New Tab Presets + Window Drag Spacer */}
+      <div className="flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
+        {tabs.map((tab) => {
+          const isActive = tab.id === activeTab?.id;
+          const panes = countPanes(tab.root);
+          const isRenaming = renamingTabId === tab.id;
+
+          return (
+            <div
+              key={tab.id}
+              onClick={() => setActiveTabId(tab.id)}
+              onDoubleClick={() => startRenameTab(tab)}
+              title={`${tab.title} (double-click to rename)`}
+              className={`group flex h-7 max-w-[190px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs transition ${
+                isActive
+                  ? "bg-white/[0.11] text-zinc-100"
+                  : "text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200"
+              }`}
+            >
+              <TerminalIcon
+                className={`h-3 w-3 shrink-0 ${
+                  isActive ? "text-orange-400" : "text-zinc-500"
+                }`}
+              />
+              {isRenaming ? (
+                <input
+                  autoFocus
+                  value={renameDraft}
+                  onChange={(e) => setRenameDraft(e.target.value)}
+                  onBlur={commitRenameTab}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") commitRenameTab();
+                    if (e.key === "Escape") setRenamingTabId(null);
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-24 rounded bg-black/50 px-1 py-0 text-xs text-zinc-100 outline-none ring-1 ring-orange-500"
+                />
+              ) : (
+                <span className="truncate">{tab.title}</span>
+              )}
+
+              {panes > 1 && (
+                <span
+                  className="rounded bg-white/10 px-1 font-mono text-[10px] text-zinc-300"
+                  title={`${panes} split panes`}
+                >
+                  {panes}
+                </span>
+              )}
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleCloseTab(tab.id);
+                }}
+                title="Close tab"
+                className="ml-0.5 cursor-pointer rounded p-0.5 text-zinc-500 opacity-0 transition hover:bg-white/10 hover:text-zinc-100 group-hover:opacity-100"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          );
+        })}
+
+        {/* New Tab + Presets dropdown */}
+        <div
+          ref={newTabMenuRef}
+          className="relative ml-0.5 flex shrink-0 items-center"
+        >
+          <button
+            type="button"
+            onClick={() => createNewTab()}
+            title="New terminal tab (Cmd+T)"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-l-md text-zinc-400 transition hover:bg-white/[0.08] hover:text-zinc-100"
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              if (newTabMenuPos) {
+                setNewTabMenuPos(null);
+                return;
+              }
+              const rect = e.currentTarget.getBoundingClientRect();
+              const menuW = 224;
+              const left = Math.max(
+                8,
+                Math.min(rect.left - 28, window.innerWidth - menuW - 8),
+              );
+              setNewTabMenuPos({ left, top: rect.bottom + 6 });
+            }}
+            title="Launch shell or AI agent preset"
+            className="flex h-7 w-5 cursor-pointer items-center justify-center rounded-r-md text-zinc-500 transition hover:bg-white/[0.08] hover:text-zinc-200"
+          >
+            <ChevronDown className="h-3 w-3" />
+          </button>
+
+          {newTabMenuPos && (
+            <div
+              style={{ left: newTabMenuPos.left, top: newTabMenuPos.top }}
+              className="fixed z-50 w-56 rounded-xl border border-[#34343e] bg-[#18181d]/95 p-1.5 text-xs text-zinc-200 shadow-2xl backdrop-blur-xl"
+            >
+              <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                Shells
+              </div>
+              {vaultPath && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    createNewTab({ title: "Vault Shell", cwd: vaultPath })
+                  }
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/10"
+                >
+                  <FolderOpen className="h-3.5 w-3.5 text-orange-400" />
+                  <span>Shell in Active Vault</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  createNewTab({
+                    title: "Home",
+                    cwd: envInfo?.homeDir ?? "",
+                  })
+                }
+                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/10"
+              >
+                <Home className="h-3.5 w-3.5 text-zinc-400" />
+                <span>Shell in Home (~)</span>
+              </button>
+
+              <div className="my-1 border-t border-white/10" />
+              <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                AI Agents
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  createNewTab({
+                    title: "Claude Code",
+                    cwd: vaultPath ?? defaultCwd,
+                    initialCommand: "claude",
+                  })
+                }
+                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/10"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-orange-400" />
+                <span>Claude Code</span>
+                <span className="ml-auto font-mono text-[10px] text-zinc-500">
+                  claude
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  createNewTab({
+                    title: "Codex CLI",
+                    cwd: vaultPath ?? defaultCwd,
+                    initialCommand: "codex",
+                  })
+                }
+                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/10"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+                <span>Codex CLI</span>
+                <span className="ml-auto font-mono text-[10px] text-zinc-500">
+                  codex
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Window drag region in empty tab strip space */}
+        {portalHeaderToTopBar && (
+          <div data-tauri-drag-region className="h-full min-w-[24px] flex-1" />
+        )}
+      </div>
+
+      {/* Right: Clean Ghost Actions */}
+      <div className="flex shrink-0 items-center gap-0.5">
+        {activeTab && (
+          <>
+            <button
+              type="button"
+              onClick={() =>
+                handleSplitPane(activeTab.id, activeTab.activePaneId, "vertical")
+              }
+              title="Split pane right (Cmd+D)"
+              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-zinc-400 transition hover:bg-white/[0.08] hover:text-zinc-100"
+            >
+              <Columns2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                handleSplitPane(activeTab.id, activeTab.activePaneId, "horizontal")
+              }
+              title="Split pane down (Cmd+Shift+D)"
+              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-zinc-400 transition hover:bg-white/[0.08] hover:text-zinc-100"
+            >
+              <Rows2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen((v) => {
+                  const next = !v;
+                  if (next) {
+                    requestAnimationFrame(() => searchInputRef.current?.focus());
+                  } else if (activeTab) {
+                    clearTerminalSearch(activeTab.activePaneId);
+                    focusTerminalSession(activeTab.activePaneId);
+                  }
+                  return next;
+                });
+              }}
+              title="Find in terminal (Cmd+F)"
+              className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-md transition ${
+                searchOpen
+                  ? "bg-orange-500/20 text-orange-300"
+                  : "text-zinc-400 hover:bg-white/[0.08] hover:text-zinc-100"
+              }`}
+            >
+              <Search className="h-3.5 w-3.5" />
+            </button>
+          </>
+        )}
+
+        {/* Appearance Popover Trigger */}
+        <div ref={appearanceRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setAppearanceOpen((v) => !v)}
+            title="Fonts, opacity & transparency"
+            className={`flex h-7 cursor-pointer items-center gap-1 rounded-md px-2 text-[11px] transition ${
+              appearanceOpen
+                ? "bg-orange-500/20 text-orange-200"
+                : "text-zinc-400 hover:bg-white/[0.08] hover:text-zinc-100"
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 text-orange-400" />
+            <span className="hidden font-mono text-[10.5px] lg:inline">
+              {Math.round(settings.opacity * 100)}%
+            </span>
+          </button>
+
+          {appearanceOpen && (
+            <TerminalAppearancePopover
+              settings={settings}
+              systemFonts={systemFonts}
+              vibrancySupported={envInfo?.vibrancySupported ?? false}
+              topOffsetClass={portalHeaderToTopBar ? "top-11" : "top-20"}
+              onChange={onUpdateSettings}
+              onClose={() => setAppearanceOpen(false)}
+            />
+          )}
+        </div>
+
+        {workspaceView === "split" && (
+          <button
+            type="button"
+            onClick={() => onChangeWorkspaceView("notes")}
+            title="Close terminal panel (sessions stay alive in background)"
+            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 transition hover:bg-white/[0.08] hover:text-zinc-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+    </div>
   );
 
   return (
@@ -494,300 +932,10 @@ export function TerminalWorkspace({
       }`}
       style={{ backgroundColor: terminalBgColor }}
     >
-      {/* Top Terminal Tab Bar */}
-      <header
-        className="relative flex h-10 shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] px-2 select-none"
-        style={{ backgroundColor: chromeBgColor }}
-      >
-        {/* Left: Workspace Mode Switcher + Tabs */}
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          {workspaceView === "terminal" && (
-            <div
-              className="mr-1 flex shrink-0 items-center rounded-md border border-white/10 bg-black/25 p-0.5 text-[11px]"
-              title="Switch workspace (Cmd/Ctrl+`)"
-            >
-              <button
-                type="button"
-                onClick={() => onChangeWorkspaceView("notes")}
-                className="flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-zinc-400 transition hover:text-zinc-100"
-                title="Notes workspace"
-              >
-                <FileText className="h-3 w-3" />
-                <span className="hidden sm:inline">Notes</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeWorkspaceView("split")}
-                className="flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-zinc-400 transition hover:text-zinc-100"
-                title="Split Notes + Terminal"
-              >
-                <PanelLeft className="h-3 w-3" />
-                <span className="hidden md:inline">Split</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeWorkspaceView("terminal")}
-                className="flex cursor-pointer items-center gap-1 rounded bg-orange-600/30 px-2 py-1 text-orange-200"
-                title="Terminal workspace"
-              >
-                <TerminalIcon className="h-3 w-3" />
-                <span className="hidden sm:inline">Terminal</span>
-              </button>
-            </div>
-          )}
-
-          {/* Terminal Tabs */}
-          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-            {tabs.map((tab) => {
-              const isActive = tab.id === activeTab?.id;
-              const panes = countPanes(tab.root);
-              const isRenaming = renamingTabId === tab.id;
-
-              return (
-                <div
-                  key={tab.id}
-                  onClick={() => setActiveTabId(tab.id)}
-                  onDoubleClick={() => startRenameTab(tab)}
-                  title={`${tab.title} (double-click to rename)`}
-                  className={`group flex max-w-[200px] shrink-0 cursor-pointer items-center gap-1.5 rounded-t-md border-b-2 px-2.5 py-1.5 text-xs transition ${
-                    isActive
-                      ? "border-orange-500 bg-white/[0.08] text-zinc-100"
-                      : "border-transparent text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200"
-                  }`}
-                >
-                  <TerminalIcon
-                    className={`h-3 w-3 shrink-0 ${
-                      isActive ? "text-orange-400" : "text-zinc-500"
-                    }`}
-                  />
-                  {isRenaming ? (
-                    <input
-                      autoFocus
-                      value={renameDraft}
-                      onChange={(e) => setRenameDraft(e.target.value)}
-                      onBlur={commitRenameTab}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") commitRenameTab();
-                        if (e.key === "Escape") setRenamingTabId(null);
-                      }}
-                      onClick={(e) => e.stopPropagation()}
-                      className="w-24 rounded bg-black/50 px-1 py-0 text-xs text-zinc-100 outline-none ring-1 ring-orange-500"
-                    />
-                  ) : (
-                    <span className="truncate">{tab.title}</span>
-                  )}
-
-                  {panes > 1 && (
-                    <span
-                      className="rounded bg-white/10 px-1 font-mono text-[10px] text-zinc-300"
-                      title={`${panes} split panes`}
-                    >
-                      {panes}
-                    </span>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleCloseTab(tab.id);
-                    }}
-                    title="Close tab"
-                    className="ml-0.5 cursor-pointer rounded p-0.5 text-zinc-500 opacity-60 transition hover:bg-white/10 hover:text-zinc-100 group-hover:opacity-100"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </div>
-              );
-            })}
-
-            {/* New Tab + Presets dropdown */}
-            <div ref={newTabMenuRef} className="relative ml-0.5 flex shrink-0 items-center">
-              <button
-                type="button"
-                onClick={() => createNewTab()}
-                title="New terminal tab (Cmd+T)"
-                className="cursor-pointer rounded-l p-1.5 text-zinc-400 transition hover:bg-white/[0.08] hover:text-zinc-100"
-              >
-                <Plus className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setNewTabMenuOpen((v) => !v)}
-                title="Launch shell or AI agent preset"
-                className="cursor-pointer rounded-r p-1 text-zinc-500 transition hover:bg-white/[0.08] hover:text-zinc-200"
-              >
-                <ChevronDown className="h-3 w-3" />
-              </button>
-
-              {newTabMenuOpen && (
-                <div className="absolute top-9 left-0 z-50 w-56 rounded-xl border border-[#34343e] bg-[#18181d]/95 p-1.5 text-xs text-zinc-200 shadow-2xl backdrop-blur-xl">
-                  <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                    Shells
-                  </div>
-                  {vaultPath && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        createNewTab({ title: "Vault Shell", cwd: vaultPath })
-                      }
-                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/10"
-                    >
-                      <FolderOpen className="h-3.5 w-3.5 text-orange-400" />
-                      <span>Shell in Active Vault</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      createNewTab({
-                        title: "Home",
-                        cwd: envInfo?.homeDir ?? "",
-                      })
-                    }
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/10"
-                  >
-                    <Home className="h-3.5 w-3.5 text-zinc-400" />
-                    <span>Shell in Home (~)</span>
-                  </button>
-
-                  <div className="my-1 border-t border-white/10" />
-                  <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                    AI Agents
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      createNewTab({
-                        title: "Claude Code",
-                        cwd: vaultPath ?? defaultCwd,
-                        initialCommand: "claude",
-                      })
-                    }
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/10"
-                  >
-                    <Sparkles className="h-3.5 w-3.5 text-orange-400" />
-                    <span>Claude Code</span>
-                    <span className="ml-auto font-mono text-[10px] text-zinc-500">
-                      claude
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      createNewTab({
-                        title: "Codex CLI",
-                        cwd: vaultPath ?? defaultCwd,
-                        initialCommand: "codex",
-                      })
-                    }
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/10"
-                  >
-                    <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
-                    <span>Codex CLI</span>
-                    <span className="ml-auto font-mono text-[10px] text-zinc-500">
-                      codex
-                    </span>
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Right: Split V, Split H, Search, Appearance, Expand/Close when in Split */}
-        <div className="flex shrink-0 items-center gap-1">
-          {activeTab && (
-            <>
-              <button
-                type="button"
-                onClick={() =>
-                  handleSplitPane(activeTab.id, activeTab.activePaneId, "vertical")
-                }
-                title="Split pane vertically / side-by-side (Cmd+D)"
-                className="flex cursor-pointer items-center gap-1 rounded-md border border-white/10 bg-black/20 px-2 py-1 text-[11px] text-zinc-300 transition hover:border-white/20 hover:bg-white/10 hover:text-white"
-              >
-                <Columns2 className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">Split V</span>
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  handleSplitPane(activeTab.id, activeTab.activePaneId, "horizontal")
-                }
-                title="Split pane horizontally / top-bottom (Cmd+Shift+D)"
-                className="flex cursor-pointer items-center gap-1 rounded-md border border-white/10 bg-black/20 px-2 py-1 text-[11px] text-zinc-300 transition hover:border-white/20 hover:bg-white/10 hover:text-white"
-              >
-                <Rows2 className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">Split H</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchOpen((v) => {
-                    const next = !v;
-                    if (next) {
-                      requestAnimationFrame(() => searchInputRef.current?.focus());
-                    } else if (activeTab) {
-                      clearTerminalSearch(activeTab.activePaneId);
-                      focusTerminalSession(activeTab.activePaneId);
-                    }
-                    return next;
-                  });
-                }}
-                title="Find in terminal (Cmd+F)"
-                className={`cursor-pointer rounded-md border p-1.5 transition ${
-                  searchOpen
-                    ? "border-orange-500/60 bg-orange-500/20 text-orange-200"
-                    : "border-white/10 bg-black/20 text-zinc-400 hover:border-white/20 hover:text-zinc-100"
-                }`}
-              >
-                <Search className="h-3.5 w-3.5" />
-              </button>
-            </>
-          )}
-
-          {/* Appearance Popover Trigger */}
-          <div ref={appearanceRef} className="relative">
-            <button
-              type="button"
-              onClick={() => setAppearanceOpen((v) => !v)}
-              title="Terminal opacity, transparency & fonts"
-              className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] transition ${
-                appearanceOpen
-                  ? "border-orange-500/60 bg-orange-500/20 text-orange-200"
-                  : "border-white/10 bg-black/20 text-zinc-300 hover:border-white/20 hover:text-white"
-              }`}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5 text-orange-400" />
-              <span className="hidden lg:inline">
-                {Math.round(settings.opacity * 100)}%
-              </span>
-            </button>
-
-            {appearanceOpen && (
-              <TerminalAppearancePopover
-                settings={settings}
-                systemFonts={systemFonts}
-                vibrancySupported={envInfo?.vibrancySupported ?? false}
-                onChange={onUpdateSettings}
-                onClose={() => setAppearanceOpen(false)}
-              />
-            )}
-          </div>
-
-          {workspaceView === "split" && (
-            <button
-              type="button"
-              onClick={() => onChangeWorkspaceView("notes")}
-              title="Hide terminal panel (sessions keep running)"
-              className="cursor-pointer rounded-md p-1.5 text-zinc-400 transition hover:bg-white/10 hover:text-zinc-100"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-      </header>
+      {/* Top Terminal Tab Bar (portaled into unified window bar in Terminal mode; local header in Split mode) */}
+      {portalHeaderToTopBar && topBarPortalEl
+        ? createPortal(tabStripContent, topBarPortalEl)
+        : tabStripContent}
 
       {/* Floating Search Bar */}
       {searchOpen && activeTab && (
@@ -918,6 +1066,9 @@ export function TerminalWorkspace({
                   onPaneRestarted={(paneId) =>
                     handlePaneRestarted(tab.id, paneId)
                   }
+                  onPaneContextMenu={(paneId, x, y, sel) =>
+                    handleOpenPaneContextMenu(tab.id, paneId, x, y, sel)
+                  }
                   onAppShortcut={handleTerminalShortcut}
                 />
               </div>
@@ -925,6 +1076,174 @@ export function TerminalWorkspace({
           })
         )}
       </div>
+
+      {/* Custom Right-Click Context Menu */}
+      {contextMenu && (
+        <div
+          ref={contextMenuRef}
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          className="fixed z-50 w-60 rounded-xl border border-[#343440] bg-[#18181e]/95 p-1.5 text-xs text-zinc-200 shadow-2xl backdrop-blur-xl select-none"
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          {contextMenu.selection.trim().length > 0 && vaultPath && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  const sel = contextMenu.selection;
+                  setContextMenu(null);
+                  setCreateNoteSelection(sel);
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-medium text-orange-200 hover:bg-orange-500/20"
+              >
+                <FilePlus className="h-3.5 w-3.5 text-orange-400" />
+                <span>Create Note...</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const sel = contextMenu.selection;
+                  setContextMenu(null);
+                  handleQuickCreateNote(sel);
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-zinc-200 hover:bg-white/10"
+              >
+                <Zap className="h-3.5 w-3.5 text-amber-400" />
+                <span className="truncate">Quick Create Note</span>
+                <span className="ml-auto max-w-[82px] truncate rounded bg-white/10 px-1.5 py-0.5 font-mono text-[9.5px] text-zinc-400">
+                  {lastNoteFolder && vaultFolders.includes(lastNoteFolder)
+                    ? lastNoteFolder
+                    : "Root"}
+                </span>
+              </button>
+              <div className="my-1 border-t border-white/10" />
+            </>
+          )}
+
+          {contextMenu.selection.trim().length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                const sel = contextMenu.selection;
+                setContextMenu(null);
+                void navigator.clipboard.writeText(sel).catch(() => {});
+                focusTerminalSession(contextMenu.paneId);
+              }}
+              className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-white/10"
+            >
+              <Copy className="h-3.5 w-3.5 text-zinc-400" />
+              <span>Copy</span>
+              <span className="ml-auto font-mono text-[10px] text-zinc-500">
+                Cmd+C
+              </span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              const targetPane = contextMenu.paneId;
+              setContextMenu(null);
+              void navigator.clipboard
+                .readText()
+                .then((text) => {
+                  if (text) pasteToTerminalSession(targetPane, text);
+                  focusTerminalSession(targetPane);
+                })
+                .catch(() => {});
+            }}
+            className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-white/10"
+          >
+            <ClipboardPaste className="h-3.5 w-3.5 text-zinc-400" />
+            <span>Paste</span>
+            <span className="ml-auto font-mono text-[10px] text-zinc-500">
+              Cmd+V
+            </span>
+          </button>
+
+          <div className="my-1 border-t border-white/10" />
+
+          <button
+            type="button"
+            onClick={() => {
+              const { tabId, paneId } = contextMenu;
+              setContextMenu(null);
+              handleSplitPane(tabId, paneId, "vertical");
+            }}
+            className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-white/10"
+          >
+            <Columns2 className="h-3.5 w-3.5 text-zinc-400" />
+            <span>Split Right</span>
+            <span className="ml-auto font-mono text-[10px] text-zinc-500">
+              Cmd+D
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const { tabId, paneId } = contextMenu;
+              setContextMenu(null);
+              handleSplitPane(tabId, paneId, "horizontal");
+            }}
+            className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-white/10"
+          >
+            <Rows2 className="h-3.5 w-3.5 text-zinc-400" />
+            <span>Split Down</span>
+            <span className="ml-auto font-mono text-[10px] text-zinc-500">
+              Cmd+Shift+D
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const { paneId } = contextMenu;
+              setContextMenu(null);
+              clearTerminalSession(paneId);
+              focusTerminalSession(paneId);
+            }}
+            className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-white/10"
+          >
+            <Eraser className="h-3.5 w-3.5 text-zinc-400" />
+            <span>Clear Terminal</span>
+            <span className="ml-auto font-mono text-[10px] text-zinc-500">
+              Cmd+K
+            </span>
+          </button>
+
+          <div className="my-1 border-t border-white/10" />
+
+          <button
+            type="button"
+            onClick={() => {
+              setContextMenu(null);
+              setAppearanceOpen(true);
+            }}
+            className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-white/10"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 text-orange-400" />
+            <span>Fonts &amp; Transparency...</span>
+          </button>
+        </div>
+      )}
+
+      {/* Create Note from Terminal Selection Modal */}
+      <CreateNoteFromTerminalModal
+        open={createNoteSelection !== null}
+        selection={createNoteSelection ?? ""}
+        folders={vaultFolders}
+        defaultFolder={lastNoteFolder}
+        onClose={() => {
+          setCreateNoteSelection(null);
+          if (activeTab) {
+            requestAnimationFrame(() =>
+              focusTerminalSession(activeTab.activePaneId),
+            );
+          }
+        }}
+        onCreate={handleCommitCreateNote}
+      />
     </section>
   );
 }

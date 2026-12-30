@@ -6,9 +6,15 @@
   const SHOTS = {
     editor: {
       src: "assets/screenshots/editor.png",
-      alt: "MarkVault Live Preview editor with wikilinks, interactive checkboxes, and Backlinks panel",
+      alt: "MarkVault Live Preview editor with unified titlebar, Activity Rail, wikilinks, and Backlinks panel",
       labelKey: "shot.label.editor",
       fallbackLabel: "Live Preview, Wikilinks & Backlinks",
+    },
+    terminal: {
+      src: "assets/screenshots/terminal.png",
+      alt: "MarkVault Split workspace showing Markdown notes alongside a multi-tab split terminal running Claude Code and zsh",
+      labelKey: "shot.label.terminal",
+      fallbackLabel: "Integrated Multi-Tab Split Terminal & AI Agents",
     },
     git: {
       src: "assets/screenshots/git-sync.png",

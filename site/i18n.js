@@ -51,11 +51,13 @@
     "cta.linux": "Baixar para Linux",
 
     "shot.tab.editor": "Live Preview & Backlinks",
+    "shot.tab.terminal": "Terminal Integrado & Split",
     "shot.tab.git": "Git Sync Nativo",
     "shot.tab.secrets": "Notas Criptografadas",
     "shot.tab.backup": "Backup & Restauração",
     "shot.expand": "Ampliar",
     "shot.label.editor": "Live Preview, Wikilinks & Backlinks",
+    "shot.label.terminal": "Terminal Integrado Multi-Tab, Splits & Agentes de IA",
     "shot.label.git": "Git Sync Nativo & Sincronização Agendada",
     "shot.label.secrets": "Notas Ocultas Criptografadas (AES-256-GCM)",
     "shot.label.backup": "Backup & Restauração Criptografados (.mvbackup / .zip)",
@@ -118,9 +120,9 @@
     "term.point1":
       '<strong>Tabs no Topo &amp; Splits Redimensionáveis com o Mouse:</strong> abra várias abas com presets em 1 clique (Shell no Vault, Home, Claude Code, Codex), divida qualquer aba na vertical (<code>Cmd+D</code>) ou horizontal (<code>Cmd+Shift+D</code>) e ajuste os tamanhos arrastando o divisor — sem interromper nenhum processo.',
     "term.point2":
-      '<strong>Transparência Real de Janela &amp; Blur Nativo:</strong> controle de opacidade ao vivo (<code>35%–100%</code>) com blur nativo (Vibrancy no macOS / Acrylic no Windows) atrás do terminal, mantendo o modo Notes sólido e legível.',
+      '<strong>Botão Direito → Criar Nota &amp; Abertura no Terminal:</strong> selecione qualquer trecho no terminal, clique com o botão direito para criar uma nota direto na pasta escolhida (ou em 1 clique na pasta padrão), e defina <strong>Terminal</strong> ou <strong>Split</strong> como tela inicial nas configurações.',
     "term.point3":
-      '<strong>Fontes do Sistema &amp; Temas:</strong> detecta automaticamente todas as fontes monospace e Nerd Fonts instaladas no sistema, além de tamanho, altura de linha, 5 temas de cor, estilos de cursor, busca inline (<code>Cmd+F</code>) e sessões persistentes em segundo plano.',
+      '<strong>Transparência Real, Seletor Visual de Fontes &amp; UI Limpa:</strong> slider de opacidade ao vivo (<code>35%–100%</code>) com blur nativo (Vibrancy no macOS / Acrylic no Windows), seletor com busca e preview real das fontes instaladas, barra superior unificada e Activity Rail minimalista.',
     "term.diagram.header": "Terminal Workspace · Tabs, Splits, Transparência & Fontes",
     "term.diagram.c1": "# Ajustes ao vivo direto no topo do terminal:",
     "term.diagram.f1": "PTY nativo em Rust (portable-pty)",
