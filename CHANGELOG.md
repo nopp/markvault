@@ -2,6 +2,21 @@
 
 All notable changes to MarkVault are documented in this file.
 
+## [v0.5.0] - 2026-12-30
+
+### Added
+- **Integrated Multi-Tab Split Terminal (Desktop):**
+  - Native Rust PTY backend (`portable-pty`) + `xterm.js` frontend with persistent session registry so splitting panes or switching modes never interrupts running shells or AI agents.
+  - Three clean workspace modes: **Notes** (unchanged and opaque), **Split (Notes + Terminal)** with a mouse-draggable divider, and full **Terminal** mode (`Cmd/Ctrl+\`` to toggle, `Cmd/Ctrl+Shift+\`` for Split).
+  - Top terminal tab bar with double-click rename, active pane count badges, and `+ ▾` quick-launch presets (**Shell in Active Vault**, **Shell in Home (~)**, **Claude Code**, **Codex CLI**), exporting `MARKVAULT_VAULT_PATH`.
+  - Recursive **vertical (`Cmd+D`) and horizontal (`Cmd+Shift+D`) split panes** inside every tab with mouse-draggable resize dividers (double-click divider to reset 50/50), inline search (`Cmd+F`), clickable links, and clean keyboard shortcut isolation.
+  - **Real window transparency & native OS blur** (`transparent: true` + macOS Vibrancy / Windows Acrylic) controlled via a live opacity slider (`35%–100%`) and vibrancy toggle, keeping Notes mode opaque for readability.
+  - **Automatic system monospace & Nerd Font scanner** (`ttf-parser`), plus font size, line height, scrollback, cursor style, custom shell path, and 5 terminal color themes (MarkVault Dark, Carbon, Tokyo Night, Catppuccin Mocha, Dracula) accessible from the top-bar appearance popover and **Settings → Terminal**.
+  - Desktop-only (Tauri) by design so `markvault-server` web deployments remain hardened with zero remote shell exposure.
+
+### Fixed
+- **GitHub Pages Downloads Layout:** Fixed uneven 3-column card widths on desktop caused by long unbroken `curl` command URLs expanding the Linux column and wrapping the Windows download buttons.
+
 ## [v0.4.5] - 2026-12-28
 
 ### Added

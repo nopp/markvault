@@ -36,9 +36,19 @@ import type {
   McpStatus,
   SshKeyCandidate,
   SyncIntervalMinutes,
+  TerminalCursorStyle,
+  TerminalCwdMode,
+  TerminalEnvironmentInfo,
+  TerminalSettings,
+  TerminalThemeId,
   VaultEntryInfo,
   VaultSettings,
 } from "../types";
+import {
+  CURATED_TERMINAL_FONTS,
+  DEFAULT_TERMINAL_SETTINGS,
+  TERMINAL_THEMES,
+} from "../lib/terminalThemes";
 import {
   backupVault,
   configureMcpAgent,
@@ -94,7 +104,13 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export type SettingsTab = "vaults" | "sync" | "backup" | "security" | "mcp";
+export type SettingsTab =
+  | "vaults"
+  | "sync"
+  | "backup"
+  | "security"
+  | "mcp"
+  | "terminal";
 
 const MCP_TOOLS_SUMMARY: Array<{ name: string; desc: string }> = [
   { name: "list_notes", desc: "List notes filtered by folder or query" },
@@ -123,6 +139,11 @@ interface SettingsModalProps {
   settings: VaultSettings;
   lockStatus: LockStatus;
   mcpStatus: McpStatus | null;
+  terminalAvailable?: boolean;
+  terminalSettings?: TerminalSettings;
+  terminalEnvInfo?: TerminalEnvironmentInfo | null;
+  systemFonts?: string[];
+  onUpdateTerminalSettings?: (patch: Partial<TerminalSettings>) => void;
   onClose: () => void;
   onSelectVault: (vaultId: string) => void;
   onAddVault: () => Promise<void>;
@@ -149,6 +170,11 @@ export function SettingsModal({
   settings,
   lockStatus,
   mcpStatus,
+  terminalAvailable = false,
+  terminalSettings,
+  terminalEnvInfo,
+  systemFonts = [],
+  onUpdateTerminalSettings,
   onClose,
   onSelectVault,
   onAddVault,
@@ -681,6 +707,20 @@ export function SettingsModal({
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
             )}
           </button>
+          {terminalAvailable && terminalSettings && onUpdateTerminalSettings && (
+            <button
+              type="button"
+              onClick={() => setTab("terminal")}
+              className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium transition ${
+                tab === "terminal"
+                  ? "bg-orange-600/20 text-orange-200 ring-1 ring-orange-500/30"
+                  : "text-zinc-400 hover:bg-white/5 hover:text-zinc-200"
+              }`}
+            >
+              <Terminal className="h-3.5 w-3.5" />
+              Terminal
+            </button>
+          )}
         </div>
 
         {/* Body */}
@@ -2069,6 +2109,299 @@ export function SettingsModal({
               </div>
             </div>
           )}
+
+          {tab === "terminal" &&
+            terminalAvailable &&
+            terminalSettings &&
+            onUpdateTerminalSettings && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between rounded-lg border border-[#2c2c34] bg-[#18181d] p-3.5">
+                  <div className="space-y-0.5">
+                    <div className="text-xs font-semibold text-zinc-100">
+                      Integrated Terminal (Desktop)
+                    </div>
+                    <div className="text-[11px] text-zinc-400">
+                      Multi-tab terminal with vertical/horizontal split panes, real window transparency, and system font selection. Toggle anytime with{" "}
+                      <code className="text-orange-300">Cmd/Ctrl+`</code>.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateTerminalSettings(DEFAULT_TERMINAL_SETTINGS)
+                    }
+                    className="cursor-pointer rounded-lg border border-[#34343e] bg-[#222229] px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-[#2a2a33] hover:text-white"
+                  >
+                    Reset Defaults
+                  </button>
+                </div>
+
+                {/* Transparency & Vibrancy */}
+                <div className="space-y-3 rounded-lg border border-[#2c2c34] bg-[#18181d] p-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-xs font-semibold text-zinc-200">
+                        Background Opacity
+                      </div>
+                      <div className="text-[11px] text-zinc-400">
+                        Controls real window transparency when viewing the Terminal. Notes mode remains opaque for crisp readability.
+                      </div>
+                    </div>
+                    <span className="font-mono text-xs text-orange-300">
+                      {Math.round(terminalSettings.opacity * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={35}
+                    max={100}
+                    step={1}
+                    value={Math.round(terminalSettings.opacity * 100)}
+                    onChange={(e) =>
+                      onUpdateTerminalSettings({
+                        opacity: Number(e.target.value) / 100,
+                      })
+                    }
+                    className="h-1.5 w-full cursor-pointer appearance-none rounded-lg bg-zinc-700 accent-orange-500"
+                  />
+
+                  {terminalEnvInfo?.vibrancySupported && (
+                    <label className="flex cursor-pointer items-center justify-between border-t border-[#26262e] pt-3">
+                      <div>
+                        <div className="text-xs font-medium text-zinc-200">
+                          Native Window Blur (Vibrancy)
+                        </div>
+                        <div className="text-[11px] text-zinc-400">
+                          Applies OS frosted-glass blur behind the transparent terminal window.
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={terminalSettings.vibrancy}
+                        onChange={(e) =>
+                          onUpdateTerminalSettings({
+                            vibrancy: e.target.checked,
+                          })
+                        }
+                        className="h-4 w-4 cursor-pointer accent-orange-500"
+                      />
+                    </label>
+                  )}
+                </div>
+
+                {/* Typography */}
+                <div className="grid grid-cols-1 gap-3 rounded-lg border border-[#2c2c34] bg-[#18181d] p-4 sm:grid-cols-3">
+                  <div className="sm:col-span-3">
+                    <label className="mb-1 block text-xs font-semibold text-zinc-200">
+                      Font Family{" "}
+                      <span className="font-normal text-zinc-500">
+                        ({systemFonts.length} system monospace fonts detected)
+                      </span>
+                    </label>
+                    <select
+                      value={terminalSettings.fontFamily}
+                      onChange={(e) =>
+                        onUpdateTerminalSettings({ fontFamily: e.target.value })
+                      }
+                      className="w-full cursor-pointer rounded-lg border border-[#32323c] bg-[#121216] px-3 py-2 text-xs text-zinc-100 outline-none focus:border-orange-500"
+                    >
+                      {Array.from(
+                        new Set([
+                          terminalSettings.fontFamily,
+                          ...systemFonts,
+                          ...CURATED_TERMINAL_FONTS,
+                        ]),
+                      )
+                        .filter(Boolean)
+                        .sort((a, b) => a.localeCompare(b))
+                        .map((font) => (
+                          <option key={font} value={font}>
+                            {font}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-zinc-300">
+                      Font Size ({terminalSettings.fontSize}px)
+                    </label>
+                    <input
+                      type="number"
+                      min={10}
+                      max={28}
+                      step={0.5}
+                      value={terminalSettings.fontSize}
+                      onChange={(e) =>
+                        onUpdateTerminalSettings({
+                          fontSize: Math.min(
+                            28,
+                            Math.max(10, Number(e.target.value) || 13.5),
+                          ),
+                        })
+                      }
+                      className="w-full rounded-lg border border-[#32323c] bg-[#121216] px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-orange-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-zinc-300">
+                      Line Height
+                    </label>
+                    <input
+                      type="number"
+                      min={1.0}
+                      max={2.0}
+                      step={0.05}
+                      value={terminalSettings.lineHeight}
+                      onChange={(e) =>
+                        onUpdateTerminalSettings({
+                          lineHeight: Math.min(
+                            2.0,
+                            Math.max(1.0, Number(e.target.value) || 1.28),
+                          ),
+                        })
+                      }
+                      className="w-full rounded-lg border border-[#32323c] bg-[#121216] px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-orange-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-zinc-300">
+                      Scrollback Lines
+                    </label>
+                    <input
+                      type="number"
+                      min={500}
+                      max={50000}
+                      step={500}
+                      value={terminalSettings.scrollback}
+                      onChange={(e) =>
+                        onUpdateTerminalSettings({
+                          scrollback: Math.min(
+                            50000,
+                            Math.max(500, Number(e.target.value) || 5000),
+                          ),
+                        })
+                      }
+                      className="w-full rounded-lg border border-[#32323c] bg-[#121216] px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-orange-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Theme & Cursor */}
+                <div className="space-y-3 rounded-lg border border-[#2c2c34] bg-[#18181d] p-4">
+                  <div className="text-xs font-semibold text-zinc-200">
+                    Color Theme
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {(Object.keys(TERMINAL_THEMES) as TerminalThemeId[]).map(
+                      (id) => {
+                        const preset = TERMINAL_THEMES[id];
+                        const active = terminalSettings.theme === id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() =>
+                              onUpdateTerminalSettings({ theme: id })
+                            }
+                            className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs transition ${
+                              active
+                                ? "border-orange-500/70 bg-orange-500/15 text-zinc-100"
+                                : "border-[#2d2d36] bg-[#131318] text-zinc-400 hover:text-zinc-200"
+                            }`}
+                          >
+                            <span
+                              className="h-4 w-4 shrink-0 rounded-full border border-white/20"
+                              style={{ backgroundColor: preset.baseHex }}
+                            />
+                            <span className="truncate">{preset.label}</span>
+                          </button>
+                        );
+                      },
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 border-t border-[#26262e] pt-3 sm:grid-cols-2">
+                    <div>
+                      <div className="mb-1 text-xs font-medium text-zinc-300">
+                        Cursor Style
+                      </div>
+                      <div className="flex rounded-lg border border-[#32323c] bg-[#121216] p-0.5 text-xs">
+                        {(["bar", "block", "underline"] as TerminalCursorStyle[]).map(
+                          (style) => (
+                            <button
+                              key={style}
+                              type="button"
+                              onClick={() =>
+                                onUpdateTerminalSettings({ cursorStyle: style })
+                              }
+                              className={`flex-1 cursor-pointer rounded py-1 capitalize transition ${
+                                terminalSettings.cursorStyle === style
+                                  ? "bg-orange-500/30 text-orange-200"
+                                  : "text-zinc-400 hover:text-zinc-200"
+                              }`}
+                            >
+                              {style}
+                            </button>
+                          ),
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="mb-1 text-xs font-medium text-zinc-300">
+                        Default Starting Directory
+                      </div>
+                      <div className="flex rounded-lg border border-[#32323c] bg-[#121216] p-0.5 text-xs">
+                        {(["vault", "home"] as TerminalCwdMode[]).map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() =>
+                              onUpdateTerminalSettings({ defaultCwdMode: m })
+                            }
+                            className={`flex-1 cursor-pointer rounded py-1 capitalize transition ${
+                              terminalSettings.defaultCwdMode === m
+                                ? "bg-orange-500/30 text-orange-200"
+                                : "text-zinc-400 hover:text-zinc-200"
+                            }`}
+                          >
+                            {m === "vault" ? "Active Vault" : "Home (~)"}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Shell */}
+                <div className="space-y-2 rounded-lg border border-[#2c2c34] bg-[#18181d] p-4">
+                  <label className="block text-xs font-semibold text-zinc-200">
+                    Custom Shell Path (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={terminalSettings.customShell}
+                    onChange={(e) =>
+                      onUpdateTerminalSettings({ customShell: e.target.value })
+                    }
+                    placeholder={
+                      terminalEnvInfo?.defaultShell ?? "/bin/zsh"
+                    }
+                    className="w-full rounded-lg border border-[#32323c] bg-[#121216] px-3 py-2 font-mono text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-orange-500"
+                  />
+                  <div className="text-[11px] text-zinc-500">
+                    Leave empty to use your system default shell (
+                    <code className="text-zinc-300">
+                      {terminalEnvInfo?.defaultShell ?? "auto"}
+                    </code>
+                    ). Takes effect on newly opened tabs/panes.
+                  </div>
+                </div>
+              </div>
+            )}
         </div>
       </div>
     </div>

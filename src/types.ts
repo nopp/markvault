@@ -208,3 +208,53 @@ export interface McpAgentActionResult {
   updatedFiles: string[];
   targets: McpAgentTargetStatus[];
 }
+
+export type WorkspaceView = "notes" | "terminal" | "split";
+
+export type TerminalThemeId =
+  | "markvault"
+  | "tokyo-night"
+  | "catppuccin-mocha"
+  | "dracula"
+  | "ghostty";
+
+export type TerminalCursorStyle = "block" | "bar" | "underline";
+
+export type TerminalCwdMode = "vault" | "home";
+
+export interface TerminalSettings {
+  fontFamily: string;
+  fontSize: number;
+  lineHeight: number;
+  opacity: number;
+  vibrancy: boolean;
+  theme: TerminalThemeId;
+  cursorStyle: TerminalCursorStyle;
+  cursorBlink: boolean;
+  scrollback: number;
+  defaultCwdMode: TerminalCwdMode;
+  customShell: string;
+}
+
+export interface TerminalEnvironmentInfo {
+  defaultShell: string;
+  homeDir: string;
+  vibrancySupported: boolean;
+  platform: string;
+}
+
+export interface SpawnTerminalResult {
+  sessionId: string;
+  shell: string;
+  cwd: string;
+}
+
+export interface TerminalDataEvent {
+  sessionId: string;
+  data: string;
+}
+
+export interface TerminalExitEvent {
+  sessionId: string;
+  exitCode: number | null;
+}

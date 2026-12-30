@@ -4,8 +4,8 @@
   <h1>MarkVault</h1>
 
   <p>
-    <strong>A fast, local-first Markdown notes app with native Git sync</strong><br />
-    Built with Tauri v2 (Rust), React, Tailwind CSS, and CodeMirror 6 — fast, lightweight, and 100% under your control.
+    <strong>A fast, local-first Markdown notes, AI memory &amp; integrated terminal app with native Git sync</strong><br />
+    Built with Tauri v2 (Rust), React, Tailwind CSS, CodeMirror 6, and xterm.js — fast, lightweight, and 100% under your control.
   </p>
 
   <p>
@@ -29,6 +29,7 @@
 
 ## Features
 
+- **Integrated Multi-Tab Split Terminal (`Ctrl/Cmd+\``) — Desktop:** Keep Notes, AI Memory (MCP), and a full Warp/iTerm2-style terminal in one window. Switch cleanly between **Notes**, **Split (Notes + Terminal)**, and full **Terminal** mode while PTY sessions stay alive in the background. Features top tabs (double-click to rename), quick presets (**Vault Shell**, **Home**, **Claude Code**, **Codex CLI**), recursive **vertical & horizontal split panes** with mouse-resizable dividers (double-click divider to reset 50/50), **real window transparency & native blur** (macOS Vibrancy / Windows Acrylic) with a live opacity slider (`35%–100%`), automatic system **monospace & Nerd Font detection**, 5 color themes, inline search (`Cmd+F`), and custom shell support.
 - **Multiple Vaults & Per-Vault SSH Keys (`Ctrl/Cmd+Shift+V`):** Register and switch seamlessly between multiple local or cloned Markdown vaults (e.g. Personal, Work, Client), each with its own open tabs, pinned notes, Git sync schedule, and dedicated SSH private key (`IdentitiesOnly=yes` + `~/.ssh` key auto-discovery + built-in SSH connection tester + direct Git repository cloning).
 - **Self-Hosted Headless Web Server (`markvault-server` & Docker):** Run MarkVault without a desktop GUI (zero GTK/WebKit/X11 dependencies) as a single embedded Rust binary or Docker container (`amd64`/`arm64`) on a VPS, homelab, or Raspberry Pi — serving the full MarkVault Web UI, live SSE updates, browser backup download/upload, Argon2id `HttpOnly; SameSite=Strict` session authentication, and a centralized `/mcp` endpoint.
 - **Local Markdown Vault:** Open any local folder on disk; create, rename, organize, and delete notes & folders as plain `.md` files.
@@ -54,6 +55,12 @@
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl/Cmd + O` | Quick Switcher |
+| `Ctrl/Cmd + \`` | Toggle Integrated Terminal (`Shift+\`` for Split Notes + Terminal) |
+| `Cmd + T` *(Terminal)* | Open new terminal tab (`Ctrl+Shift+T` on Win/Linux) |
+| `Cmd + D` / `Cmd + Shift + D` *(Terminal)* | Split terminal pane vertically / horizontally |
+| `Cmd + ]` / `Cmd + [` *(Terminal)* | Cycle focus across split terminal panes |
+| `Cmd + F` / `Cmd + K` *(Terminal)* | Search in terminal / Clear terminal buffer |
+| `Cmd + =` / `-` / `0` *(Terminal)* | Increase / decrease / reset terminal font size |
 | `Ctrl/Cmd + Shift + V` | Switch Vaults |
 | `Ctrl/Cmd + Shift + F` | Search across vault |
 | `Ctrl/Cmd + E` | Cycle Live Preview / Reading / Source |
@@ -69,6 +76,17 @@
 | `Ctrl/Cmd + N` | New note |
 | `Ctrl/Cmd + W` | Close current tab |
 | `Ctrl/Cmd + B` / `I` / `K` | Bold / Italic / Insert `[[wikilink]]` |
+
+## Integrated Terminal (Desktop)
+
+MarkVault Desktop includes a native PTY terminal (powered by Rust `portable-pty` + `xterm.js`) designed both for running CLI AI agents alongside your vault's AI Memory and as a daily multi-tab split terminal:
+
+- **Three Uncluttered Workspace Modes:** switch instantly between **Notes**, **Split (Notes + Terminal)** (with a mouse-draggable divider), and full **Terminal** via the top bar, status bar, or `Cmd/Ctrl + \``. All shells and running agents stay alive in the background whenever you switch views.
+- **Top Tabs & Recursive Mouse-Resizable Splits:** open multiple tabs, rename any tab with a double-click, and split any pane vertically (`Cmd+D`) or horizontally (`Cmd+Shift+D`) as deep as you like — drag any divider with the mouse (double-click to reset 50/50) without resetting or interrupting running sessions.
+- **Real Window Transparency & Native Blur:** adjust background opacity live (`35%–100%`) directly from the top bar popover or **Settings → Terminal**, with native OS frosted-glass blur (macOS Vibrancy / Windows Acrylic). Notes mode always stays crisp and opaque for comfortable reading.
+- **System Monospace & Nerd Fonts + Themes:** automatically scans installed monospace and Nerd Fonts on your system, plus font size, line height, scrollback, cursor style, custom shell path, and 5 color palettes (MarkVault Dark, Carbon, Tokyo Night, Catppuccin Mocha, Dracula).
+- **AI Agent Presets:** launch **Claude Code (`claude`)**, **Codex CLI (`codex`)**, **Shell in Active Vault**, or **Shell in Home (~)** straight from the `+ ▾` tab menu with `MARKVAULT_VAULT_PATH` automatically exported.
+- **Desktop-Only by Design:** intentionally excluded from `markvault-server` so self-hosted web deployments never expose a remote shell over HTTP.
 
 ## Built-in MCP Server & Persistent AI Memory
 

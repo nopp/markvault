@@ -25,20 +25,22 @@
   ]);
 
   const PT_STRINGS = {
-    "meta.title": "MarkVault — Notas em Markdown Local-First com Git Sync Nativo e MCP",
+    "meta.title": "MarkVault — Notas em Markdown, AI Memory e Terminal Integrado com Git Sync",
 
     "nav.features": "Recursos",
+    "nav.terminal": "Terminal",
     "nav.server": "Self-Hosted",
     "nav.mcp": "MCP (IA)",
     "nav.screenshots": "Capturas",
     "nav.security": "Segurança",
     "nav.download": "Baixar",
 
-    "hero.latest": 'Última Versão <strong data-release-version>v0.4.5</strong>',
+    "hero.latest": 'Última Versão <strong data-release-version>v0.5.0</strong>',
+    "hero.badge.extra": "Notas, Terminal Integrado, AI Memory & Self-Hosted",
     "hero.title":
       'Notas em Markdown local-first,<br />sincronizadas com <span class="text-gradient">Git sob seu controle.</span>',
     "hero.subtitle":
-      'Mantenha suas notas em arquivos <code>.md</code> puros com <strong>múltiplos vaults</strong> e chaves SSH dedicadas por vault, rode como app desktop nativo ou <strong>servidor web self-hosted</strong> (<code>markvault-server</code> / Docker), conecte IAs via <strong>MCP</strong> e proteja segredos com AES-256-GCM.',
+      'Mantenha suas notas em arquivos <code>.md</code> puros com <strong>múltiplos vaults</strong> e chaves SSH dedicadas, rode agentes de IA e shells no <strong>terminal integrado multi-tab com splits e transparência real</strong>, conecte memória de IA via <strong>MCP</strong> ou hospede com <code>markvault-server</code> / Docker.',
     "hero.github": "Ver Código no GitHub",
     "hero.meta":
       "Gratuito para uso pessoal e não comercial · Feito com Tauri v2, Rust & CodeMirror 6 · Zero telemetria",
@@ -107,8 +109,25 @@
     "feat.search.body":
       'Pule para qualquer nota ou crie uma na hora com o Quick Switcher (<code>Ctrl/Cmd+O</code>) e faça busca full-text nativa em Rust por todo o vault com <code>Ctrl/Cmd+Shift+F</code>.',
 
+    "term.eyebrow":
+      'Terminal Integrado · Novidade na <span data-release-version>v0.5.0</span>',
+    "term.title":
+      "Notas, AI Memory e um terminal multi-tab com splits — tudo no mesmo app.",
+    "term.subtitle":
+      'Rode <strong>Claude Code</strong>, <strong>Codex CLI</strong> ou seu shell do dia a dia direto no MarkVault Desktop sem sair das suas notas. Alterne para o Terminal em tela cheia com <code>Cmd/Ctrl+`</code> ou abra o modo <strong>Split (Notes + Terminal)</strong> para ver suas notas de AI Memory atualizarem ao vivo.',
+    "term.point1":
+      '<strong>Tabs no Topo &amp; Splits Redimensionáveis com o Mouse:</strong> abra várias abas com presets em 1 clique (Shell no Vault, Home, Claude Code, Codex), divida qualquer aba na vertical (<code>Cmd+D</code>) ou horizontal (<code>Cmd+Shift+D</code>) e ajuste os tamanhos arrastando o divisor — sem interromper nenhum processo.',
+    "term.point2":
+      '<strong>Transparência Real de Janela &amp; Blur Nativo:</strong> controle de opacidade ao vivo (<code>35%–100%</code>) com blur nativo (Vibrancy no macOS / Acrylic no Windows) atrás do terminal, mantendo o modo Notes sólido e legível.',
+    "term.point3":
+      '<strong>Fontes do Sistema &amp; Temas:</strong> detecta automaticamente todas as fontes monospace e Nerd Fonts instaladas no sistema, além de tamanho, altura de linha, 5 temas de cor, estilos de cursor, busca inline (<code>Cmd+F</code>) e sessões persistentes em segundo plano.',
+    "term.diagram.header": "Terminal Workspace · Tabs, Splits, Transparência & Fontes",
+    "term.diagram.c1": "# Ajustes ao vivo direto no topo do terminal:",
+    "term.diagram.f1": "PTY nativo em Rust (portable-pty)",
+    "term.diagram.f2": "Exclusivo Desktop · Sem risco de shell web",
+
     "srv.eyebrow":
-      'Servidor Web Self-Hosted &amp; Docker · Novidade na <span data-release-version>v0.4.5</span>',
+      'Servidor Web Self-Hosted &amp; Docker · <code>markvault-server</code>',
     "srv.title":
       "Hospede o MarkVault onde quiser — binário headless de ~5 MB, sem dependências gráficas.",
     "srv.subtitle":
@@ -164,6 +183,9 @@
 
     "keys.eyebrow": "Foco no Teclado",
     "keys.title": "Feito para não entrar no seu caminho.",
+    "keys.k12": "Alternar Terminal Integrado (Shift+` para Split)",
+    "keys.k13": "Dividir pane do terminal na vertical / horizontal",
+    "keys.k14": "Abrir nova aba no terminal",
     "keys.k1": "Quick Switcher (buscar ou criar nota)",
     "keys.k11": "Trocar Vaults e perfis de chave SSH",
     "keys.k2": "Criar nota a partir de template",
@@ -177,7 +199,7 @@
     "keys.k10": "Inserir ou envolver [[wikilink]]",
 
     "dl.eyebrow": "Download",
-    "dl.title": 'Baixe o MarkVault <span data-release-version>v0.4.5</span>',
+    "dl.title": 'Baixe o MarkVault <span data-release-version>v0.5.0</span>',
     "dl.subtitle":
       "Instale com um único comando no terminal ou baixe o instalador nativo compilado automaticamente via GitHub Actions. Sempre gratuito para uso pessoal e não comercial.",
     "dl.quick.unix": "Instalação Rápida — macOS & Linux",

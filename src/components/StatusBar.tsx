@@ -8,6 +8,7 @@ import {
   Plug,
   RefreshCw,
   Settings,
+  Terminal,
 } from "lucide-react";
 import type {
   EditorMode,
@@ -16,6 +17,7 @@ import type {
   McpStatus,
   VaultEntryInfo,
   VaultSettings,
+  WorkspaceView,
 } from "../types";
 import type { SettingsTab } from "./SettingsModal";
 import { sshKeyShortName } from "../lib/vaultHelpers";
@@ -30,6 +32,11 @@ interface StatusBarProps {
   mcpStatus: McpStatus | null;
   activeContent: string | null;
   mode: EditorMode;
+  terminalAvailable: boolean;
+  workspaceView: WorkspaceView;
+  terminalPaneCount: number;
+  translucent?: boolean;
+  onToggleTerminal: () => void;
   onSyncNow: () => void;
   onOpenGitModal: () => void;
   onOpenSettings: (tab?: SettingsTab) => void;
@@ -47,6 +54,11 @@ export function StatusBar({
   mcpStatus,
   activeContent,
   mode,
+  terminalAvailable,
+  workspaceView,
+  terminalPaneCount,
+  translucent = false,
+  onToggleTerminal,
   onSyncNow,
   onOpenGitModal,
   onOpenSettings,
@@ -66,7 +78,13 @@ export function StatusBar({
   );
 
   return (
-    <footer className="flex h-7 shrink-0 items-center justify-between border-t border-[#2a2a30] bg-[#161618] px-3 text-[11px] text-zinc-400 select-none">
+    <footer
+      className={`flex h-7 shrink-0 items-center justify-between border-t px-3 text-[11px] text-zinc-400 select-none ${
+        translucent
+          ? "border-white/[0.08] bg-[#141418]/80 backdrop-blur-md"
+          : "border-[#2a2a30] bg-[#161618]"
+      }`}
+    >
       {/* Left: Git status & sync */}
       <div className="flex items-center gap-2.5">
         <button
@@ -167,9 +185,9 @@ export function StatusBar({
         )}
       </div>
 
-      {/* Right: Note stats, mode, lock, settings & version */}
+      {/* Right: Note stats, mode, terminal, mcp, lock, settings & version */}
       <div className="flex items-center gap-2.5 text-zinc-500">
-        {activeContent !== null && (
+        {activeContent !== null && workspaceView !== "terminal" && (
           <>
             <span>{words} words</span>
             <span>{chars} chars</span>
@@ -181,6 +199,26 @@ export function StatusBar({
                   : "Reading"}
             </span>
           </>
+        )}
+        {terminalAvailable && (
+          <button
+            type="button"
+            onClick={onToggleTerminal}
+            title="Toggle Integrated Terminal (Cmd/Ctrl+`)"
+            className={`flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 transition hover:bg-white/10 ${
+              workspaceView !== "notes"
+                ? "bg-orange-500/20 text-orange-200"
+                : "text-zinc-400 hover:text-zinc-100"
+            }`}
+          >
+            <Terminal className="h-3 w-3" />
+            <span className="text-[10.5px]">Terminal</span>
+            {terminalPaneCount > 0 && (
+              <span className="rounded bg-orange-500/25 px-1 font-mono text-[9.5px] text-orange-200">
+                {terminalPaneCount}
+              </span>
+            )}
+          </button>
         )}
         <button
           type="button"

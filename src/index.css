@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@xterm/xterm/css/xterm.css";
 
 :root {
   color-scheme: dark;
@@ -22,6 +23,28 @@ body,
   background-color: var(--mv-bg);
   color: var(--mv-text);
   font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+}
+
+/* Real desktop window transparency when Terminal mode is active */
+html.mv-transparent-window,
+html.mv-transparent-window body,
+html.mv-transparent-window #root {
+  background-color: transparent !important;
+}
+
+/* Integrated xterm.js styling */
+.mv-xterm-host .xterm {
+  height: 100%;
+  width: 100%;
+}
+
+.mv-xterm-host .xterm-viewport {
+  background-color: transparent !important;
+  overflow-y: auto !important;
+}
+
+.mv-xterm-host .xterm-screen {
+  background-color: transparent !important;
 }
 
 /* Subtle custom scrollbars */

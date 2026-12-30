@@ -10,8 +10,11 @@ import type {
   McpStatus,
   McpVaultChangedEvent,
   OpenTab,
+  TerminalEnvironmentInfo,
+  TerminalSettings,
   VaultSettings,
   VaultsState,
+  WorkspaceView,
 } from "./types";
 import {
   createFolder,
@@ -21,12 +24,14 @@ import {
   getLockStatus,
   getMcpStatus,
   getServerRuntimeStatus,
+  getTerminalEnvInfo,
   gitStatus,
   gitSync,
   importLegacyVaults,
   isBackendConnected,
   isTauriRuntime,
   isWebServerRuntime,
+  listMonospaceFonts,
   listVaultTree,
   listVaults,
   lockServerSession,
@@ -39,6 +44,7 @@ import {
   setActiveVault,
   setVaultSshKey,
   setVaultSyncSettings,
+  setWindowVibrancy,
   syncMcpContext,
   writeNote,
 } from "./lib/api";
@@ -65,7 +71,16 @@ import { Sidebar } from "./components/Sidebar";
 import { StatusBar } from "./components/StatusBar";
 import { TabBar } from "./components/TabBar";
 import { TemplateModal } from "./components/TemplateModal";
+import { TerminalWorkspace } from "./components/TerminalWorkspace";
 import { WelcomeScreen } from "./components/WelcomeScreen";
+import {
+  destroyAllTerminalSessions,
+  disposeTerminalEventListeners,
+} from "./lib/terminalSessions";
+import {
+  loadTerminalSettings,
+  saveTerminalSettings,
+} from "./lib/terminalThemes";
 
 const STORAGE_LAST_VAULT = "markvault:lastVault";
 const STORAGE_RECENT_VAULTS = "markvault:recentVaults";
@@ -189,6 +204,17 @@ export function App() {
     () => demoSnap?.activePath ?? null,
   );
   const [mode, setMode] = useState<EditorMode>("live");
+  const terminalAvailable = useMemo(() => isTauriRuntime(), []);
+  const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("notes");
+  const [terminalSettings, setTerminalSettings] = useState<TerminalSettings>(
+    () => loadTerminalSettings(),
+  );
+  const [terminalEnvInfo, setTerminalEnvInfo] =
+    useState<TerminalEnvironmentInfo | null>(null);
+  const [systemMonospaceFonts, setSystemMonospaceFonts] = useState<string[]>([]);
+  const [terminalPaneCount, setTerminalPaneCount] = useState(0);
+  const [notesTerminalSplitRatio, setNotesTerminalSplitRatio] = useState(0.5);
+  const workspaceSplitContainerRef = useRef<HTMLDivElement | null>(null);
   const [sidebarTab, setSidebarTab] = useState<"files" | "search" | "tags">("files");
   const [searchFocusToken, setSearchFocusToken] = useState(0);
   const [jumpToLine, setJumpToLine] = useState<{ line: number; token: number } | null>(null);
@@ -1261,6 +1287,91 @@ export function App() {
     ],
   );
 
+  const handleUpdateTerminalSettings = useCallback(
+    (patch: Partial<TerminalSettings>) => {
+      setTerminalSettings((prev) => {
+        const next = { ...prev, ...patch };
+        saveTerminalSettings(next);
+        return next;
+      });
+    },
+    [],
+  );
+
+  // Discover default shell, vibrancy capability, and system monospace fonts (desktop only)
+  useEffect(() => {
+    if (!terminalAvailable) return;
+    getTerminalEnvInfo()
+      .then((info) => {
+        if (info) setTerminalEnvInfo(info);
+      })
+      .catch(() => {});
+    listMonospaceFonts()
+      .then((fonts) => setSystemMonospaceFonts(fonts))
+      .catch(() => {});
+
+    return () => {
+      destroyAllTerminalSessions();
+      disposeTerminalEventListeners();
+      void setWindowVibrancy(false).catch(() => {});
+    };
+  }, [terminalAvailable]);
+
+  // Real window transparency + OS vibrancy when Terminal is visible with opacity < 100%
+  const isTransparentWindowActive =
+    terminalAvailable &&
+    !isLocked &&
+    Boolean(vaultPath) &&
+    workspaceView !== "notes" &&
+    terminalSettings.opacity < 0.995;
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.documentElement.classList.toggle(
+      "mv-transparent-window",
+      isTransparentWindowActive,
+    );
+    if (!terminalAvailable) return;
+    const enableVibrancy =
+      isTransparentWindowActive && terminalSettings.vibrancy;
+    void setWindowVibrancy(enableVibrancy).catch(() => {});
+  }, [
+    terminalAvailable,
+    isTransparentWindowActive,
+    terminalSettings.vibrancy,
+  ]);
+
+  const handleDragNotesTerminalDivider = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    const container = workspaceSplitContainerRef.current;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    if (rect.width <= 0) return;
+
+    const prevCursor = document.body.style.cursor;
+    const prevSelect = document.body.style.userSelect;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    let rafId = 0;
+    const onMove = (moveEvent: MouseEvent) => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        const next = (moveEvent.clientX - rect.left) / rect.width;
+        setNotesTerminalSplitRatio(Math.min(0.78, Math.max(0.22, next)));
+      });
+    };
+    const onUp = () => {
+      cancelAnimationFrame(rafId);
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevSelect;
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  }, []);
+
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1269,10 +1380,37 @@ export function App() {
       if (!mod) return;
       const key = e.key.toLowerCase();
 
+      // Toggle Terminal workspace (Cmd/Ctrl+`) or Split Notes+Terminal (Cmd/Ctrl+Shift+`)
+      if (
+        terminalAvailable &&
+        vaultPath &&
+        !e.altKey &&
+        (e.key === "`" || e.code === "Backquote")
+      ) {
+        e.preventDefault();
+        if (e.shiftKey) {
+          setWorkspaceView((v) => (v === "split" ? "notes" : "split"));
+        } else {
+          setWorkspaceView((v) => (v === "notes" ? "terminal" : "notes"));
+        }
+        return;
+      }
+
       if (key === "," && !e.shiftKey) {
         e.preventDefault();
         setSettingsOpen((v) => !v);
-      } else if (key === "\\" && !e.shiftKey) {
+        return;
+      }
+
+      // Never let Notes shortcuts hijack keys when focused in the Terminal
+      const target = e.target as HTMLElement | null;
+      const inTerminal =
+        workspaceView === "terminal" ||
+        Boolean(target?.closest(".xterm")) ||
+        Boolean(target?.closest("[data-mv-terminal-root]"));
+      if (inTerminal) return;
+
+      if (key === "\\" && !e.shiftKey) {
         e.preventDefault();
         if (activePath) void handleToggleSplit();
       } else if (key === "v" && e.shiftKey) {
@@ -1330,6 +1468,8 @@ export function App() {
   }, [
     isLocked,
     lockStatus.enabled,
+    terminalAvailable,
+    workspaceView,
     vaultPath,
     activePath,
     git?.isRepo,
@@ -1401,57 +1541,85 @@ export function App() {
   }
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-[#1e1e1e] text-[#dcddde]">
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <Sidebar
-          vaultPath={vaultPath}
-          activeVault={activeVault}
-          vaults={vaultsState.vaults}
-          vaultMenuToggleToken={vaultMenuToggleToken}
-          tree={tree}
-          activePath={activePath}
-          dirtyPaths={dirtyPaths}
-          conflictedPaths={conflictedPaths}
-          pinnedPaths={pinnedPaths}
-          sidebarTab={sidebarTab}
-          onChangeTab={setSidebarTab}
-          searchFocusToken={searchFocusToken}
-          tagsRefreshToken={backlinksRefresh}
-          onSelectVault={(id) => void handleSelectVault(id)}
-          onAddVault={() => void handleOpenVaultPicker()}
-          onCloneVault={() => setCloneModalOpen(true)}
-          onRefresh={() => {
-            void refreshTree(vaultPath);
-            void refreshGitStatus(vaultPath);
-            setBacklinksRefresh((n) => n + 1);
-          }}
-          onOpenNote={(p, line) => void openNote(p, line)}
-          onTogglePin={handleTogglePin}
-          onOpenTemplates={() => setTemplateModalOpen(true)}
-          onCreateNote={async (rel) => {
-            await handleCreateNote(rel);
-          }}
-          onCreateFolder={handleCreateFolder}
-          onRename={handleRename}
-          onDelete={handleDelete}
-          onOpenSettings={openSettings}
-          onOpenSecretNotes={() => setSecretNotesOpen(true)}
-        />
-
-        <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#1e1e1e]">
-          <TabBar
-            tabs={tabs}
+    <div
+      className={`flex h-full w-full flex-col overflow-hidden text-[#dcddde] ${
+        isTransparentWindowActive ? "bg-transparent" : "bg-[#1e1e1e]"
+      }`}
+    >
+      <div
+        ref={workspaceSplitContainerRef}
+        className="flex min-h-0 flex-1 overflow-hidden"
+      >
+        {/* Notes Workspace (hidden in full Terminal mode; resizable left pane in Split mode) */}
+        <div
+          className={
+            workspaceView === "terminal"
+              ? "hidden"
+              : "flex min-h-0 min-w-0 overflow-hidden bg-[#1e1e1e]"
+          }
+          style={
+            workspaceView === "split"
+              ? {
+                  flexBasis: `${notesTerminalSplitRatio * 100}%`,
+                  flexGrow: 0,
+                  flexShrink: 0,
+                }
+              : { flex: 1 }
+          }
+        >
+          <Sidebar
+            vaultPath={vaultPath}
+            activeVault={activeVault}
+            vaults={vaultsState.vaults}
+            vaultMenuToggleToken={vaultMenuToggleToken}
+            tree={tree}
             activePath={activePath}
-            mode={mode}
-            splitOpen={Boolean(splitPath)}
-            canShowHistory={Boolean(git?.isRepo)}
-            onSelectTab={setActivePath}
-            onCloseTab={handleCloseTab}
-            onNewNote={handleQuickNewNote}
-            onChangeMode={setMode}
-            onToggleSplit={() => void handleToggleSplit()}
-            onOpenHistory={() => setHistoryOpen(true)}
+            dirtyPaths={dirtyPaths}
+            conflictedPaths={conflictedPaths}
+            pinnedPaths={pinnedPaths}
+            sidebarTab={sidebarTab}
+            onChangeTab={setSidebarTab}
+            searchFocusToken={searchFocusToken}
+            tagsRefreshToken={backlinksRefresh}
+            onSelectVault={(id) => void handleSelectVault(id)}
+            onAddVault={() => void handleOpenVaultPicker()}
+            onCloneVault={() => setCloneModalOpen(true)}
+            onRefresh={() => {
+              void refreshTree(vaultPath);
+              void refreshGitStatus(vaultPath);
+              setBacklinksRefresh((n) => n + 1);
+            }}
+            onOpenNote={(p, line) => void openNote(p, line)}
+            onTogglePin={handleTogglePin}
+            onOpenTemplates={() => setTemplateModalOpen(true)}
+            onCreateNote={async (rel) => {
+              await handleCreateNote(rel);
+            }}
+            onCreateFolder={handleCreateFolder}
+            onRename={handleRename}
+            onDelete={handleDelete}
+            onOpenSettings={openSettings}
+            onOpenSecretNotes={() => setSecretNotesOpen(true)}
           />
+
+          <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#1e1e1e]">
+            <TabBar
+              tabs={tabs}
+              activePath={activePath}
+              mode={mode}
+              splitOpen={Boolean(splitPath)}
+              canShowHistory={Boolean(git?.isRepo)}
+              terminalAvailable={terminalAvailable}
+              workspaceView={workspaceView}
+              terminalPaneCount={terminalPaneCount}
+              onSelectTab={setActivePath}
+              onCloseTab={handleCloseTab}
+              onNewNote={handleQuickNewNote}
+              onChangeMode={setMode}
+              onToggleSplit={() => void handleToggleSplit()}
+              onOpenHistory={() => setHistoryOpen(true)}
+              onChangeWorkspaceView={setWorkspaceView}
+            />
 
           <div className="flex min-h-0 flex-1 overflow-hidden">
             {/* Primary Pane */}
@@ -1608,7 +1776,37 @@ export function App() {
               </div>
             )}
           </div>
-        </main>
+          </main>
+        </div>
+
+        {/* Draggable divider between Notes and Terminal in Split mode */}
+        {terminalAvailable && workspaceView === "split" && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            title="Drag to resize Notes / Terminal · Double-click to reset 50/50"
+            onMouseDown={handleDragNotesTerminalDivider}
+            onDoubleClick={() => setNotesTerminalSplitRatio(0.5)}
+            className="relative z-10 w-[3px] shrink-0 cursor-col-resize bg-[#2e2e36] transition-colors hover:bg-orange-500/80 active:bg-orange-500"
+          >
+            <div className="absolute inset-y-0 -left-1.5 -right-1.5" />
+          </div>
+        )}
+
+        {/* Integrated Multi-Tab Split Terminal (kept mounted so PTYs stay alive) */}
+        {terminalAvailable && (
+          <TerminalWorkspace
+            visible={workspaceView !== "notes"}
+            workspaceView={workspaceView}
+            vaultPath={vaultPath}
+            settings={terminalSettings}
+            envInfo={terminalEnvInfo}
+            systemFonts={systemMonospaceFonts}
+            onChangeWorkspaceView={setWorkspaceView}
+            onUpdateSettings={handleUpdateTerminalSettings}
+            onPaneCountChange={setTerminalPaneCount}
+          />
+        )}
       </div>
 
       <StatusBar
@@ -1621,6 +1819,13 @@ export function App() {
         mcpStatus={mcpStatus}
         activeContent={activeTab?.content ?? null}
         mode={mode}
+        terminalAvailable={terminalAvailable}
+        workspaceView={workspaceView}
+        terminalPaneCount={terminalPaneCount}
+        translucent={isTransparentWindowActive}
+        onToggleTerminal={() =>
+          setWorkspaceView((v) => (v === "notes" ? "terminal" : "notes"))
+        }
         onSyncNow={() => void handleSyncNow()}
         onOpenGitModal={() => setGitModalOpen(true)}
         onOpenSettings={openSettings}
@@ -1671,6 +1876,11 @@ export function App() {
         settings={settings}
         lockStatus={lockStatus}
         mcpStatus={mcpStatus}
+        terminalAvailable={terminalAvailable}
+        terminalSettings={terminalSettings}
+        terminalEnvInfo={terminalEnvInfo}
+        systemFonts={systemMonospaceFonts}
+        onUpdateTerminalSettings={handleUpdateTerminalSettings}
         onClose={() => setSettingsOpen(false)}
         onSelectVault={(id) => void handleSelectVault(id)}
         onAddVault={handleOpenVaultPicker}

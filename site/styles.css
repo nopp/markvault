@@ -197,6 +197,8 @@ a {
 .btn-block {
   width: 100%;
   justify-content: space-between;
+  gap: 12px;
+  text-align: left;
   padding: 12px 16px;
   font-size: 14px;
 }
@@ -450,6 +452,7 @@ a {
 /* Sections */
 .section {
   padding: 88px 0;
+  scroll-margin-top: 72px;
 }
 
 .section-alt {
@@ -725,7 +728,7 @@ a {
 /* Downloads */
 .download-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
   max-width: 1120px;
   margin: 0 auto;
@@ -735,10 +738,11 @@ a {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  min-width: 0;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
-  padding: 28px;
+  padding: 26px;
 }
 
 .download-card.highlighted {
@@ -750,11 +754,13 @@ a {
   display: flex;
   align-items: center;
   gap: 14px;
+  min-width: 0;
 }
 
 .os-icon {
   width: 48px;
   height: 48px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -780,18 +786,22 @@ a {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
 }
 
 .asset-size {
   font-family: "JetBrains Mono", monospace;
   font-size: 11.5px;
   opacity: 0.85;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .install-note {
   margin-top: auto;
   padding-top: 14px;
   border-top: 1px solid var(--border);
+  min-width: 0;
 }
 
 .install-note-label {
@@ -817,13 +827,22 @@ a {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  min-width: 0;
+  max-width: 100%;
   background: #101014;
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 8px 10px;
   font-size: 12px;
   color: #d4d4d8;
+}
+
+.code-copy-box code {
+  min-width: 0;
+  flex: 1;
   overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: thin;
 }
 
 .copy-btn {

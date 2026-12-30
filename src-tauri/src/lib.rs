@@ -4,16 +4,18 @@ pub mod mcp;
 mod search;
 mod secrets;
 mod security;
+mod terminal;
 mod vault;
 mod vaults;
 
-use tauri::Manager;
+use tauri::{Manager, RunEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(mcp::McpServerState::new())
+        .manage(terminal::TerminalManager::new())
         .setup(|app| {
             mcp::init_mcp_on_startup(app.handle());
             if let Some(window) = app.get_webview_window("main") {
@@ -75,7 +77,22 @@ pub fn run() {
             mcp::list_mcp_agent_targets,
             mcp::configure_mcp_agent,
             mcp::remove_mcp_agent_config,
+            terminal::get_terminal_env_info,
+            terminal::terminal_spawn,
+            terminal::terminal_write,
+            terminal::terminal_resize,
+            terminal::terminal_kill,
+            terminal::set_window_vibrancy,
+            terminal::list_monospace_fonts,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running MarkVault");
+        .build(tauri::generate_context!())
+        .expect("error while building MarkVault");
+
+    app.run(|app_handle, event| {
+        if matches!(event, RunEvent::Exit) {
+            if let Some(manager) = app_handle.try_state::<terminal::TerminalManager>() {
+                manager.kill_all();
+            }
+        }
+    });
 }

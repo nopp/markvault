@@ -18,7 +18,9 @@ import type {
   SecretNote,
   SshKeyCandidate,
   SshTestResult,
+  SpawnTerminalResult,
   TagSummary,
+  TerminalEnvironmentInfo,
   VaultEntryInfo,
   VaultsState,
 } from "../types";
@@ -1320,4 +1322,61 @@ export async function gitCloneVault(
     vaultName: vaultName ?? null,
     sshKeyPath: sshKeyPath ?? null,
   });
+}
+
+// ---------- Integrated Terminal (Desktop / Tauri only) ----------
+
+export async function getTerminalEnvInfo(): Promise<TerminalEnvironmentInfo | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<TerminalEnvironmentInfo>("get_terminal_env_info");
+}
+
+export async function terminalSpawn(options: {
+  cwd?: string | null;
+  cols?: number;
+  rows?: number;
+  shell?: string | null;
+  initialCommand?: string | null;
+  vaultPath?: string | null;
+}): Promise<SpawnTerminalResult> {
+  if (!isTauriRuntime()) {
+    throw new Error("Integrated terminal is only available in the MarkVault desktop app.");
+  }
+  return invoke<SpawnTerminalResult>("terminal_spawn", {
+    cwd: options.cwd ?? null,
+    cols: options.cols ?? 100,
+    rows: options.rows ?? 30,
+    shell: options.shell ?? null,
+    initialCommand: options.initialCommand ?? null,
+    vaultPath: options.vaultPath ?? null,
+  });
+}
+
+export async function terminalWrite(sessionId: string, data: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  return invoke<void>("terminal_write", { sessionId, data });
+}
+
+export async function terminalResize(
+  sessionId: string,
+  cols: number,
+  rows: number,
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  return invoke<void>("terminal_resize", { sessionId, cols, rows });
+}
+
+export async function terminalKill(sessionId: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  return invoke<void>("terminal_kill", { sessionId });
+}
+
+export async function setWindowVibrancy(enabled: boolean): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  return invoke<boolean>("set_window_vibrancy", { enabled });
+}
+
+export async function listMonospaceFonts(): Promise<string[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<string[]>("list_monospace_fonts");
 }

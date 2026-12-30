@@ -6,12 +6,12 @@
     <title>MarkVault — Local-First Markdown Notes with Native Git Sync</title>
     <meta
       name="description"
-      content="MarkVault is a fast, lightweight Markdown notes app for macOS, Linux, Windows, and Self-Hosted Web Server (Docker / markvault-server) with Multiple Vaults & per-vault SSH keys, Live Preview, Split View, visual Git diff history, built-in MCP server for AI assistants, wikilinks, tags, templates, native Git sync, and AES-256 encrypted hidden notes."
+      content="MarkVault is a fast, lightweight local-first workspace for macOS, Linux, Windows, and Self-Hosted Web Server — combining Markdown notes, an integrated multi-tab split terminal with real transparency & font selection, Multiple Vaults & per-vault SSH keys, built-in MCP server for AI memory, native Git sync, and AES-256 encrypted hidden notes."
     />
-    <meta property="og:title" content="MarkVault — Local-First Markdown Notes with Native Git Sync" />
+    <meta property="og:title" content="MarkVault — Notes, AI Memory &amp; Integrated Terminal with Native Git Sync" />
     <meta
       property="og:description"
-      content="Plain Markdown notes on disk, multiple vaults with dedicated SSH keys, native Git sync, self-hosted headless web server (Docker), built-in MCP server for AI assistants, and AES-256-GCM encrypted hidden notes."
+      content="Plain Markdown notes on disk, integrated multi-tab split terminal with real window transparency & font picker, multiple vaults with dedicated SSH keys, native Git sync, self-hosted web server (Docker), built-in MCP server for AI memory, and AES-256-GCM encrypted hidden notes."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://nopp.github.io/markvault/" />
@@ -34,14 +34,14 @@
         <a href="#" class="brand">
           <img src="assets/logo.png" alt="MarkVault Logo" class="brand-logo" />
           <span class="brand-name">MarkVault</span>
-          <span class="version-pill" data-release-version>v0.4.5</span>
+          <span class="version-pill" data-release-version>v0.5.0</span>
         </a>
 
         <nav class="nav-links" aria-label="Main navigation">
           <a href="#features" data-i18n="nav.features">Features</a>
+          <a href="#terminal" data-i18n="nav.terminal">Terminal</a>
           <a href="#server" data-i18n="nav.server">Self-Hosted</a>
           <a href="#mcp" data-i18n="nav.mcp">MCP (AI)</a>
-          <a href="#screenshots" data-i18n="nav.screenshots">Screenshots</a>
           <a href="#security" data-i18n="nav.security">Security</a>
           <a href="#download" data-i18n="nav.download">Download</a>
           <a
@@ -78,9 +78,9 @@
             class="hero-badge"
           >
             <span class="dot"></span>
-            <span data-i18n-html="hero.latest">Latest Release <strong data-release-version>v0.4.5</strong></span>
+            <span data-i18n-html="hero.latest">Latest Release <strong data-release-version>v0.5.0</strong></span>
             <span class="sep">·</span>
-            <span>Desktop, Self-Hosted Server &amp; Docker</span>
+            <span data-i18n="hero.badge.extra">Notes, Integrated Terminal, AI Memory &amp; Self-Hosted</span>
           </a>
 
           <h1 class="hero-title" data-i18n-html="hero.title">
@@ -89,7 +89,7 @@
           </h1>
 
           <p class="hero-subtitle" data-i18n-html="hero.subtitle">
-            Keep every note as plain <code>.md</code> files across <strong>multiple vaults</strong> with dedicated SSH keys, run as a native desktop app or <strong>headless self-hosted web server</strong> (<code>markvault-server</code> / Docker), connect AI assistants via the built-in <strong>MCP server</strong>, and lock sensitive notes with AES-256-GCM encryption.
+            Keep every note as plain <code>.md</code> files across <strong>multiple vaults</strong> with dedicated SSH keys, run AI agents &amp; shells in the built-in <strong>multi-tab split terminal</strong> with real transparency, connect AI memory via <strong>MCP</strong>, or self-host via <code>markvault-server</code> / Docker.
           </p>
 
           <div class="hero-actions">
@@ -165,7 +165,7 @@
                 <span class="tl tl-green"></span>
               </div>
               <div class="window-title" id="showcase-caption">
-                MarkVault <span data-release-version>v0.4.5</span> — Live Preview, Wikilinks &amp; Backlinks
+                MarkVault <span data-release-version>v0.5.0</span> — Live Preview, Wikilinks &amp; Backlinks
               </div>
               <button type="button" class="window-expand" id="open-lightbox" title="Inspect full resolution" data-i18n="shot.expand">
                 Expand
@@ -311,11 +311,61 @@
         </div>
       </section>
 
+      <!-- Integrated Terminal Section -->
+      <section class="section section-alt" id="terminal">
+        <div class="container security-layout">
+          <div class="security-copy">
+            <span class="eyebrow" data-i18n-html="term.eyebrow">Integrated Terminal · New in <span data-release-version>v0.5.0</span></span>
+            <h2 data-i18n="term.title">Notes, AI Memory, and a multi-tab split terminal — all in one app.</h2>
+            <p data-i18n-html="term.subtitle">
+              Run <strong>Claude Code</strong>, <strong>Codex CLI</strong>, or your everyday shell right inside MarkVault Desktop without leaving your notes. Toggle full Terminal mode with <code>Cmd/Ctrl+`</code> or open <strong>Split (Notes + Terminal)</strong> to watch AI Memory notes update live while your agents work.
+            </p>
+            <ul class="check-list">
+              <li>
+                <span class="check-dot"></span>
+                <span data-i18n-html="term.point1"><strong>Top Tabs &amp; Mouse-Resizable Splits:</strong> open multiple tabs with 1-click presets (Vault Shell, Home, Claude Code, Codex), split any tab vertically (<code>Cmd+D</code>) or horizontally (<code>Cmd+Shift+D</code>), and drag dividers with the mouse — live PTY sessions never reset.</span>
+              </li>
+              <li>
+                <span class="check-dot"></span>
+                <span data-i18n-html="term.point2"><strong>Real Window Transparency &amp; Blur:</strong> live opacity slider (<code>35%–100%</code>) with native macOS Vibrancy &amp; Windows Acrylic blur behind the terminal, while keeping Notes mode crisp and opaque.</span>
+              </li>
+              <li>
+                <span class="check-dot"></span>
+                <span data-i18n-html="term.point3"><strong>System Fonts &amp; Themes:</strong> automatically detects all installed monospace &amp; Nerd Fonts on your machine, plus font size, line height, 5 color themes, cursor styles, inline search (<code>Cmd+F</code>), and persistent background sessions.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="vault-diagram" aria-label="MarkVault integrated terminal workspace overview">
+            <div class="diagram-header">
+              <span class="diagram-dot"></span>
+              <span data-i18n="term.diagram.header">Terminal Workspace · Tabs, Splits, Transparency &amp; Fonts</span>
+            </div>
+            <pre class="diagram-tree"><code><span class="t-badge">[ Notes | Split | Terminal ]</span>  <span class="t-dir">Tab 1: Claude Code (2)</span>  <span class="t-note">Tab 2: Vault Shell  + ▾</span>
+─────────────────────────────────────────────────────────────────────────
+<span class="t-secret">┃ Pane 1 · claude (AI Memory MCP)</span>  │ <span class="t-dir">Pane 2 · zsh ~/PersonalVault</span>
+<span class="t-file">┃ &gt; Reviewing architecture notes…</span>  │ <span class="t-file">$ git status</span>
+<span class="t-note">┃ ✓ Updated AI-Memory/Backend.md</span>   │ <span class="t-note">On branch main — clean</span>
+<span class="t-file">┃</span>                                  │ <span class="t-note">──────────────────────────────────</span>
+<span class="t-file">┃</span>                                  │ <span class="t-dir">Pane 3 · codex</span>
+<span class="t-file">┃</span>                                  │ <span class="t-file">$ codex "run tests &amp; summarize"</span>
+
+<span class="t-note" data-i18n="term.diagram.c1"># Live appearance controls right on the top bar:</span>
+<span class="t-file">Opacity:</span> <span class="t-secret">85% + Vibrancy Blur</span>  ·  <span class="t-file">Font:</span> <span class="t-badge">JetBrains Mono / Nerd Fonts</span></code></pre>
+            <div class="diagram-footer">
+              <span data-i18n="term.diagram.f1">Native Rust PTY (portable-pty)</span>
+              <span class="sync-arrow">Cmd/Ctrl + `</span>
+              <span data-i18n="term.diagram.f2">Desktop only · Zero web shell risk</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Self-Hosted Headless Web Server Section -->
       <section class="section" id="server">
         <div class="container security-layout">
           <div class="security-copy">
-            <span class="eyebrow" data-i18n-html="srv.eyebrow">Self-Hosted Web Server &amp; Docker · New in <span data-release-version>v0.4.5</span></span>
+            <span class="eyebrow" data-i18n-html="srv.eyebrow">Self-Hosted Web Server &amp; Docker · <code>markvault-server</code></span>
             <h2 data-i18n="srv.title">Host MarkVault anywhere — one 5 MB headless binary, zero GUI dependencies.</h2>
             <p data-i18n-html="srv.subtitle">
               Run <code>markvault-server</code> on a VPS, homelab, Raspberry Pi (<code>x86_64</code> / <code>arm64</code>), or Docker container without GTK, WebKit, or X11. Access your full Markdown workspace from any desktop or mobile browser alongside a centralized <code>/mcp</code> endpoint.
@@ -470,6 +520,9 @@
           </div>
 
           <div class="shortcuts-grid">
+            <div class="shortcut-row"><kbd>Ctrl/Cmd + `</kbd><span data-i18n="keys.k12">Toggle Integrated Terminal (Shift+` for Split)</span></div>
+            <div class="shortcut-row"><kbd>Cmd + D / Shift + D</kbd><span data-i18n="keys.k13">Split terminal pane vertically / horizontally</span></div>
+            <div class="shortcut-row"><kbd>Cmd + T</kbd><span data-i18n="keys.k14">New terminal tab</span></div>
             <div class="shortcut-row"><kbd>Ctrl/Cmd + O</kbd><span data-i18n="keys.k1">Quick Switcher (find or create note)</span></div>
             <div class="shortcut-row"><kbd>Ctrl/Cmd + Shift + V</kbd><span data-i18n="keys.k11">Switch Vaults &amp; SSH key profiles</span></div>
             <div class="shortcut-row"><kbd>Ctrl/Cmd + Shift + N</kbd><span data-i18n="keys.k2">Create note from template</span></div>
@@ -490,7 +543,7 @@
         <div class="container">
           <div class="section-header">
             <span class="eyebrow" data-i18n="dl.eyebrow">Download</span>
-            <h2 data-i18n-html="dl.title">Get MarkVault <span data-release-version>v0.4.5</span></h2>
+            <h2 data-i18n-html="dl.title">Get MarkVault <span data-release-version>v0.5.0</span></h2>
             <p data-i18n="dl.subtitle">
               Install in one command via terminal, or grab a native desktop installer built automatically via GitHub Actions. Always free for personal &amp; noncommercial use.
             </p>

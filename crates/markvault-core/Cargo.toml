@@ -1,6 +1,6 @@
 [package]
 name = "markvault-core"
-version = "0.4.5"
+version = "0.5.0"
 description = "Shared local-first Markdown vault, Git sync, crypto, and MCP core for MarkVault"
 authors = ["Carlos Augusto Malucelli"]
 license = "PolyForm-Noncommercial-1.0.0"
