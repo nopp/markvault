@@ -4,7 +4,7 @@
 #   curl -fsSL https://github.com/nopp/markvault/releases/latest/download/install.sh | sh
 #   curl -fsSL https://github.com/nopp/markvault/releases/latest/download/install.sh | sh -s -- --server
 #   curl -fsSL https://github.com/nopp/markvault/releases/latest/download/install.sh | sh -s -- --appimage
-#   curl -fsSL https://github.com/nopp/markvault/releases/latest/download/install.sh | sh -s -- --version v0.5.1
+#   curl -fsSL https://github.com/nopp/markvault/releases/latest/download/install.sh | sh -s -- --version v0.5.2
 
 set -eu
 
@@ -43,7 +43,7 @@ Usage:
   curl -fsSL https://github.com/nopp/markvault/releases/latest/download/install.sh | sh -s -- [OPTIONS]
 
 Options:
-  --version <tag>   Install a specific release tag (e.g. v0.5.1). Defaults to latest.
+  --version <tag>   Install a specific release tag (e.g. v0.5.2). Defaults to latest.
   --server          (Linux x86_64/arm64) Install headless self-hosted markvault-server binary.
   --appimage        (Linux) Install universal AppImage to ~/.local/bin/markvault (no sudo).
   --rpm             (Linux) Install native .rpm package (Fedora / RHEL).
@@ -51,7 +51,7 @@ Options:
   -h, --help        Show this help message.
 
 Environment variables:
-  MARKVAULT_VERSION  Release tag to install (e.g. v0.5.1)
+  MARKVAULT_VERSION  Release tag to install (e.g. v0.5.2)
   MARKVAULT_FORMAT   auto | server | appimage | rpm | deb
   MARKVAULT_BIN_DIR  Directory for CLI binary/symlink (default: ~/.local/bin or /usr/local/bin)
 EOF

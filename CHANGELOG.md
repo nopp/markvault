@@ -2,6 +2,11 @@
 
 All notable changes to MarkVault are documented in this file.
 
+## [v0.5.2] - 2026-12-30
+
+### Fixed
+- **Terminal Popovers Z-Index / Stacking Context:** Portaled **Terminal Appearance (Fonts & Transparency)**, the `+ ▾` preset dropdown, and the terminal right-click context menu directly to `document.body` (`z-[100]`) so they always render cleanly above the terminal canvas when translucent backdrop-blur is active on the unified top bar.
+
 ## [v0.5.1] - 2026-12-30
 
 ### Fixed & Improved

@@ -1716,7 +1716,7 @@ export function App() {
       {/* Unified Window Titlebar + Workspace Switcher + Active Tabs (Single 40px Bar) */}
       <header
         data-tauri-drag-region
-        className={`flex h-10 shrink-0 items-center gap-2 border-b pr-2.5 select-none ${
+        className={`relative z-30 flex h-10 shrink-0 items-center gap-2 border-b pr-2.5 select-none ${
           isMacDesktop ? "pl-[78px]" : "pl-2.5"
         } ${
           workspaceView === "terminal" && isTransparentWindowActive

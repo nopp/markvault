@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import { Minus, Plus, RotateCcw, Sparkles } from "lucide-react";
 import type {
   TerminalCursorStyle,
@@ -16,6 +17,7 @@ interface TerminalAppearancePopoverProps {
   systemFonts: string[];
   vibrancySupported: boolean;
   topOffsetClass?: string;
+  popoverRef?: RefObject<HTMLDivElement | null>;
   onChange: (patch: Partial<TerminalSettings>) => void;
   onClose: () => void;
 }
@@ -32,6 +34,7 @@ export function TerminalAppearancePopover({
   systemFonts,
   vibrancySupported,
   topOffsetClass = "top-11",
+  popoverRef,
   onChange,
   onClose,
 }: TerminalAppearancePopoverProps) {
@@ -39,7 +42,8 @@ export function TerminalAppearancePopover({
 
   return (
     <div
-      className={`fixed ${topOffsetClass} right-2 z-50 w-80 rounded-xl border border-[#34343e] bg-[#18181d]/95 p-3.5 text-xs text-zinc-200 shadow-2xl backdrop-blur-xl`}
+      ref={popoverRef}
+      className={`fixed ${topOffsetClass} right-2 z-[100] max-h-[calc(100vh-5rem)] w-80 overflow-y-auto rounded-xl border border-[#34343e] bg-[#18181d]/95 p-3.5 text-xs text-zinc-200 shadow-2xl backdrop-blur-xl`}
       onMouseDown={(e) => e.stopPropagation()}
     >
       <div className="mb-3 flex items-center justify-between">
