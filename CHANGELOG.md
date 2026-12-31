@@ -2,6 +2,16 @@
 
 All notable changes to MarkVault are documented in this file.
 
+## [v0.5.1] - 2026-12-30
+
+### Fixed & Improved
+- **Instant Startup — Eliminated Main-Thread UI Freezes:**
+  - Moved all Rust Git & SSH subprocess commands (`git_status`, `git_sync`, `git_test_ssh`, `git_clone_vault`, `git_file_history`, `git_file_diff`, etc.) and the system font scanner (`list_monospace_fonts`, now cached with `OnceLock`) onto background worker threads (`tauri::async_runtime::spawn_blocking`) so the UI thread never blocks on startup or during Git sync.
+  - Non-blocking parallel `git_status` check and deferred background font scanning on startup so Notes and Terminal open immediately.
+- **Startup Git Sync Opt-In & Clear Sync Reminder:**
+  - Kept **Sync automatically on startup** (`syncOnOpen`) disabled by default for instant launch, with clear controls in **Settings → Sync Schedule** and the **Git Sync** modal.
+  - Added a clear, non-blocking **"Vault not synced yet"** startup reminder card (with 1-click **Sync Now** and **Auto-sync settings** buttons) plus an amber **Sync now** highlight in the StatusBar whenever a Git-connected vault has not been synced in the current session.
+
 ## [v0.5.0] - 2026-12-30
 
 ### Added

@@ -6,7 +6,9 @@ import {
   Eye,
   FilePlus,
   FileText,
+  GitBranch,
   PanelLeft,
+  RefreshCw,
   Search,
   Terminal as TerminalIcon,
   X,
@@ -246,6 +248,7 @@ export function App() {
     }
   });
   const [topBarSlotEl, setTopBarSlotEl] = useState<HTMLDivElement | null>(null);
+  const [syncReminderDismissed, setSyncReminderDismissed] = useState(false);
   const [terminalEnvInfo, setTerminalEnvInfo] =
     useState<TerminalEnvironmentInfo | null>(null);
   const [systemMonospaceFonts, setSystemMonospaceFonts] = useState<string[]>([]);
@@ -1022,13 +1025,15 @@ export function App() {
     setPinnedPaths(loadPinnedNotes(vaultPath));
     setLastSyncText(previewMode ? "Synced 14:40" : null);
     setLastSyncResult(null);
+    setSyncReminderDismissed(false);
 
     let cancelled = false;
     (async () => {
       const loadedTree = await refreshTree(vaultPath);
       if (cancelled || !loadedTree) return;
 
-      await refreshGitStatus(vaultPath);
+      // Run Git status asynchronously in parallel so opening notes/terminal is instant
+      void refreshGitStatus(vaultPath);
 
       const firstNotes = flattenNotes(loadedTree);
       const validPaths = new Set(firstNotes.map((n) => n.path));
@@ -1399,7 +1404,7 @@ export function App() {
     [vaultPath, notes, refreshTree, refreshGitStatus, openNote, showToast],
   );
 
-  // Discover default shell, vibrancy capability, and system monospace fonts (desktop only)
+  // Discover default shell, vibrancy capability, and system monospace fonts (desktop only, non-blocking)
   useEffect(() => {
     if (!terminalAvailable) return;
     getTerminalEnvInfo()
@@ -1407,11 +1412,16 @@ export function App() {
         if (info) setTerminalEnvInfo(info);
       })
       .catch(() => {});
-    listMonospaceFonts()
-      .then((fonts) => setSystemMonospaceFonts(fonts))
-      .catch(() => {});
+
+    // Defer font directory scan slightly so initial window paint & startup stay instant
+    const fontTimer = window.setTimeout(() => {
+      listMonospaceFonts()
+        .then((fonts) => setSystemMonospaceFonts(fonts))
+        .catch(() => {});
+    }, 650);
 
     return () => {
+      window.clearTimeout(fontTimer);
       destroyAllTerminalSessions();
       disposeTerminalEventListeners();
       void setWindowVibrancy(false).catch(() => {});
@@ -2167,6 +2177,60 @@ export function App() {
         onStatusUpdated={setGit}
         onOpenConflictedFile={(p) => void openNote(p)}
       />
+
+      {!previewMode &&
+        !syncReminderDismissed &&
+        !settings.syncOnOpen &&
+        !lastSyncText &&
+        !syncing &&
+        git?.isRepo &&
+        Boolean(git.remoteUrl) && (
+          <div className="fixed right-4 bottom-9 z-40 w-80 rounded-xl border border-amber-500/35 bg-[#1b1916]/95 p-3 text-xs text-zinc-200 shadow-2xl backdrop-blur-md">
+            <div className="flex items-start gap-2.5">
+              <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-400">
+                <GitBranch className="h-3.5 w-3.5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-amber-200">
+                    Vault not synced yet
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSyncReminderDismissed(true)}
+                    title="Dismiss reminder"
+                    className="cursor-pointer rounded p-0.5 text-zinc-500 hover:bg-white/10 hover:text-zinc-200"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">
+                  Auto-sync on startup is off for fast launch. Sync with Git as soon as possible to pull the latest notes and avoid conflicts.
+                </p>
+                <div className="mt-2.5 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleSyncNow()}
+                    className="flex cursor-pointer items-center gap-1.5 rounded-md bg-orange-600 px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-orange-500"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    <span>Sync Now</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSyncReminderDismissed(true);
+                      openSettings("sync");
+                    }}
+                    className="cursor-pointer rounded-md px-2 py-1 text-[11px] text-zinc-400 transition hover:bg-white/5 hover:text-zinc-200"
+                  >
+                    Auto-sync settings
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
       {toast && (
         <div

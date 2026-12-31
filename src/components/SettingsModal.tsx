@@ -1070,10 +1070,10 @@ export function SettingsModal({
                 <label className="flex cursor-pointer items-center justify-between gap-4 border-t border-[#2a2a32] pt-3">
                   <div>
                     <div className="text-xs font-medium text-zinc-200">
-                      Sync when opening vault
+                      Sync automatically on startup
                     </div>
                     <div className="text-[11px] text-zinc-500">
-                      Pull latest notes immediately upon opening a vault.
+                      Off by default so MarkVault opens instantly. When disabled, a reminder prompts you to sync with Git as soon as possible.
                     </div>
                   </div>
                   <input

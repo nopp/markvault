@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use serde::Serialize;
@@ -599,8 +599,9 @@ fn scan_font_dir(dir: &Path, depth: usize, out: &mut BTreeSet<String>) {
     }
 }
 
-#[tauri::command]
-pub fn list_monospace_fonts() -> Vec<String> {
+static CACHED_MONOSPACE_FONTS: OnceLock<Vec<String>> = OnceLock::new();
+
+fn scan_monospace_fonts_sync() -> Vec<String> {
     let mut found = BTreeSet::new();
     let mut dirs_to_scan: Vec<PathBuf> = Vec::new();
 
@@ -643,6 +644,20 @@ pub fn list_monospace_fonts() -> Vec<String> {
     }
 
     found.into_iter().collect()
+}
+
+#[tauri::command]
+pub async fn list_monospace_fonts() -> Vec<String> {
+    if let Some(cached) = CACHED_MONOSPACE_FONTS.get() {
+        return cached.clone();
+    }
+    tauri::async_runtime::spawn_blocking(|| {
+        CACHED_MONOSPACE_FONTS
+            .get_or_init(scan_monospace_fonts_sync)
+            .clone()
+    })
+    .await
+    .unwrap_or_default()
 }
 
 #[cfg(test)]

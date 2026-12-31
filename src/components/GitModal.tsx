@@ -474,7 +474,7 @@ export function GitModal({
                 )}
 
                 <label className="flex cursor-pointer items-center justify-between text-xs text-zinc-300">
-                  <span>Sync when opening vault</span>
+                  <span>Sync automatically on startup (off by default)</span>
                   <input
                     type="checkbox"
                     checked={settings.syncOnOpen}

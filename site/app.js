@@ -36,7 +36,7 @@
     },
   };
 
-  let currentVersion = "v0.5.0";
+  let currentVersion = "v0.5.1";
   let currentShotKey = "editor";
 
   const showcaseImg = document.getElementById("showcase-img");

@@ -35,7 +35,7 @@
     "nav.security": "Segurança",
     "nav.download": "Baixar",
 
-    "hero.latest": 'Última Versão <strong data-release-version>v0.5.0</strong>',
+    "hero.latest": 'Última Versão <strong data-release-version>v0.5.1</strong>',
     "hero.badge.extra": "Notas, Terminal Integrado, AI Memory & Self-Hosted",
     "hero.title":
       'Notas em Markdown local-first,<br />sincronizadas com <span class="text-gradient">Git sob seu controle.</span>',
@@ -201,7 +201,7 @@
     "keys.k10": "Inserir ou envolver [[wikilink]]",
 
     "dl.eyebrow": "Download",
-    "dl.title": 'Baixe o MarkVault <span data-release-version>v0.5.0</span>',
+    "dl.title": 'Baixe o MarkVault <span data-release-version>v0.5.1</span>',
     "dl.subtitle":
       "Instale com um único comando no terminal ou baixe o instalador nativo compilado automaticamente via GitHub Actions. Sempre gratuito para uso pessoal e não comercial.",
     "dl.quick.unix": "Instalação Rápida — macOS & Linux",

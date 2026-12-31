@@ -132,13 +132,27 @@ export function StatusBar({
             type="button"
             disabled={syncing}
             onClick={onSyncNow}
-            title="Sync with Git now (Cmd/Ctrl+Shift+S)"
-            className="flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-zinc-400 transition hover:bg-white/[0.07] hover:text-zinc-100 disabled:opacity-50"
+            title={
+              !lastSyncText && git.remoteUrl
+                ? "Not synced in this session yet — click to sync with Git now (Cmd/Ctrl+Shift+S)"
+                : "Sync with Git now (Cmd/Ctrl+Shift+S)"
+            }
+            className={`flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 transition disabled:opacity-50 ${
+              !lastSyncText && git.remoteUrl && !syncing
+                ? "bg-amber-500/15 text-amber-300 hover:bg-amber-500/25"
+                : "text-zinc-400 hover:bg-white/[0.07] hover:text-zinc-100"
+            }`}
           >
             <RefreshCw
               className={`h-3 w-3 ${syncing ? "animate-spin text-orange-400" : ""}`}
             />
-            <span>{syncing ? "Syncing..." : "Sync"}</span>
+            <span>
+              {syncing
+                ? "Syncing..."
+                : !lastSyncText && git.remoteUrl
+                  ? "Sync now"
+                  : "Sync"}
+            </span>
           </button>
         )}
 
